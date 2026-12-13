@@ -1,66 +1,115 @@
 import OMAReductions.R_Erdos396_erdos_396_R6_H2_R3_H1_R1_H1_R2_H1_R1
 
--- Step Erdos396.erdos_396.R6.H2.R3.H1.R1.H1.R2.H1.R1.H3: hypothesis H3 of reduction Erdos396.erdos_396.R6.H2.R3.H1.R1.H1.R2.H1.R1
--- H3 := summing over rough divisors d (all prime factors p with T < p^(u+1)) counts each n < T at most 2^u times.
--- Proof: swap the sums; for fixed 0 < n < T the rough divisors of n inject (via their prime factor multisets)
--- into the sub-multisets of the multiset of rough prime factors of n, which has at most u elements:
--- otherwise n^(u+1) >= (product of u+1 rough primes)^(u+1) > T^(u+1).
+/-! Proof of Erdos396.erdos_396.R6.H2.R3.H1.R1.H1.R2.H1.R1.H3. -/
 
-open scoped Classical
+-- Step Erdos396.erdos_396.R6.H2.R3.H1.R1.H1.R2.H1.R1.H3: hypothesis H3 of reduction Erdos396.erdos_396.R6.H2.R3.H1.R1.H1.R2.H1.R1
+-- Credit: @longvvy
+
+private lemma succ_le_two_pow (e : ℕ) : e + 1 ≤ 2 ^ e := by
+  induction e with
+  | zero => decide
+  | succ k ih =>
+    rw [pow_succ']
+    omega
 
 theorem OMA.solution : OMA.R_Erdos396_erdos_396_R6_H2_R3_H1_R1_H1_R2_H1_R1.H3 := by
+  classical
   intro u T D S hD hS
-  have key : ∀ n ∈ S, (D.filter (fun d => d ∣ n)).card ≤ 2 ^ u := by
-    intro n hn
-    obtain ⟨hn0, hnT⟩ := hS n hn
-    set Ms : Multiset ℕ := Multiset.filter (fun p => T < p ^ (u + 1)) (n.primeFactorsList : Multiset ℕ)
-      with hMs
-    have hcardM : Multiset.card Ms ≤ u := by
-      by_contra h
-      push_neg at h
-      have hle : Ms ≤ (n.primeFactorsList : Multiset ℕ) := Multiset.filter_le _ _
-      have hprod_dvd : Ms.prod ∣ n := by
-        have := Multiset.prod_dvd_prod_of_le hle
-        rwa [Multiset.prod_coe, Nat.prod_primeFactorsList (by omega)] at this
-      have hprod_le : Ms.prod ≤ n := Nat.le_of_dvd hn0 hprod_dvd
-      have hpow : (T + 1) ^ (Multiset.card Ms) ≤ (Ms.map (fun p => p ^ (u + 1))).prod := by
-        have := Multiset.pow_card_le_prod (s := Ms.map (fun p => p ^ (u + 1))) (a := T + 1) (by
-          intro x hx
-          obtain ⟨p, hp, rfl⟩ := Multiset.mem_map.mp hx
-          have := (Multiset.mem_filter.mp hp).2
-          omega)
-        rwa [Multiset.card_map] at this
-      have hmp : (Ms.map (fun p => p ^ (u + 1))).prod = Ms.prod ^ (u + 1) := by
-        simpa using (Multiset.prod_map_pow (m := Ms) (f := fun p => p) (n := u + 1))
-      have h1 : (T + 1) ^ (u + 1) ≤ (T + 1) ^ (Multiset.card Ms) :=
-        Nat.pow_le_pow_right (by omega) h
-      have h2 : Ms.prod ^ (u + 1) ≤ n ^ (u + 1) := Nat.pow_le_pow_left hprod_le _
-      have h3 : n ^ (u + 1) < (T + 1) ^ (u + 1) := Nat.pow_lt_pow_left (by omega) (by omega)
-      omega
-    calc (D.filter (fun d => d ∣ n)).card ≤ (Multiset.powerset Ms).toFinset.card := by
-          refine Finset.card_le_card_of_injOn (fun d => (d.primeFactorsList : Multiset ℕ)) ?_ ?_
-          · intro d hd
-            simp only [Finset.mem_coe, Finset.mem_filter] at hd
-            simp only [Finset.mem_coe, Multiset.mem_toFinset, Multiset.mem_powerset]
-            rw [hMs, Multiset.le_filter]
-            refine ⟨Multiset.coe_le.mpr (Nat.primeFactorsList_sublist_of_dvd hd.2 (by omega)).subperm, ?_⟩
-            intro a ha
-            have ha' : a ∈ d.primeFactorsList := Multiset.mem_coe.mp ha
-            exact (hD d hd.1).2 a (Nat.prime_of_mem_primeFactorsList ha')
-              (Nat.dvd_of_mem_primeFactorsList ha')
-          · intro d₁ hd₁ d₂ hd₂ heq
-            simp only [Finset.mem_coe, Finset.mem_filter] at hd₁ hd₂
-            have hp : d₁.primeFactorsList.Perm d₂.primeFactorsList := Multiset.coe_eq_coe.mp heq
-            have e1 := Nat.prod_primeFactorsList (hD d₁ hd₁.1).1.ne'
-            have e2 := Nat.prod_primeFactorsList (hD d₂ hd₂.1).1.ne'
-            rw [← e1, ← e2]
-            exact hp.prod_eq
-      _ ≤ Multiset.card (Multiset.powerset Ms) := Multiset.toFinset_card_le _
-      _ = 2 ^ Multiset.card Ms := Multiset.card_powerset _
-      _ ≤ 2 ^ u := Nat.pow_le_pow_right (by norm_num) hcardM
-  have swap : ∑ d ∈ D, (S.filter fun n => d ∣ n).card = ∑ n ∈ S, (D.filter fun d => d ∣ n).card := by
-    simp only [Finset.card_filter]
+  have hswap : (∑ d ∈ D, (S.filter fun n => d ∣ n).card) =
+      ∑ n ∈ S, (D.filter fun d => d ∣ n).card := by
+    simp_rw [Finset.card_filter]
     exact Finset.sum_comm
-  rw [swap]
-  calc ∑ n ∈ S, (D.filter fun d => d ∣ n).card ≤ ∑ n ∈ S, 2 ^ u := Finset.sum_le_sum key
+  rw [hswap]
+  have hper : ∀ n ∈ S, (D.filter fun d => d ∣ n).card ≤ 2 ^ u := by
+    intro n hn
+    obtain ⟨hn_pos, hn_lt⟩ := hS n hn
+    have hn_ne : n ≠ 0 := hn_pos.ne'
+    let P := n.primeFactors.filter (fun p => T < p ^ (u + 1))
+    let m := ∏ p ∈ P, p ^ (n.factorization p)
+    have hm_pos : 0 < m :=
+      Finset.prod_pos fun p hp =>
+        pow_pos (Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hp).1).pos _
+    have hm_ne : m ≠ 0 := hm_pos.ne'
+    have hm_dvd : m ∣ n := by
+      have hfac := Nat.prod_factorization_pow_eq_self hn_ne
+      conv_rhs => rw [← hfac]
+      exact Finset.prod_dvd_prod_of_subset P n.primeFactors
+        (fun p => p ^ (n.factorization p)) (Finset.filter_subset _ _)
+    have hm_le : m ≤ n := Nat.le_of_dvd hn_pos hm_dvd
+    have hsub : D.filter (fun d => d ∣ n) ⊆ m.divisors := by
+      intro d hd
+      obtain ⟨hdD, hdn⟩ := Finset.mem_filter.mp hd
+      obtain ⟨hd_pos, hd_prime⟩ := hD d hdD
+      refine Nat.mem_divisors.mpr ⟨?_, hm_ne⟩
+      refine (Nat.factorization_le_iff_dvd hd_pos.ne' hm_ne).mp (fun p => ?_)
+      by_cases hdp : d.factorization p = 0
+      · simp [hdp]
+      · have hp_mem_d : p ∈ d.primeFactors :=
+          Nat.support_factorization d ▸ Finsupp.mem_support_iff.mpr hdp
+        have hp_prime : p.Prime := Nat.prime_of_mem_primeFactors hp_mem_d
+        have hpd : p ∣ d := Nat.dvd_of_mem_primeFactors hp_mem_d
+        have hp_big : T < p ^ (u + 1) := hd_prime p hp_prime hpd
+        have hpn : p ∣ n := hpd.trans hdn
+        have hpP : p ∈ P :=
+          Finset.mem_filter.mpr ⟨Nat.mem_primeFactors.mpr ⟨hp_prime, hpn, hn_ne⟩, hp_big⟩
+        have hpow_dvd : p ^ (n.factorization p) ∣ m :=
+          Finset.dvd_prod_of_mem (fun q => q ^ (n.factorization q)) hpP
+        have hpow_ne : p ^ (n.factorization p) ≠ 0 := (pow_pos hp_prime.pos _).ne'
+        have hle1 : d.factorization p ≤ n.factorization p :=
+          (Nat.factorization_le_iff_dvd hd_pos.ne' hn_ne).mpr hdn p
+        have hle2 : n.factorization p ≤ m.factorization p := by
+          have h := (Nat.factorization_le_iff_dvd hpow_ne hm_ne).mpr hpow_dvd p
+          simpa [hp_prime.factorization_pow] using h
+        exact hle1.trans hle2
+    have hcard_le : (D.filter fun d => d ∣ n).card ≤ m.divisors.card :=
+      Finset.card_le_card hsub
+    have hm_pf_sub : m.primeFactors ⊆ P := by
+      intro p hp
+      have hp_prime : p.Prime := Nat.prime_of_mem_primeFactors hp
+      have hpm : p ∣ m := Nat.dvd_of_mem_primeFactors hp
+      obtain ⟨q, hqP, hpq⟩ := (hp_prime.prime.dvd_finsetProd_iff (fun q => q ^ (n.factorization q))).mp hpm
+      have hq_prime : q.Prime :=
+        Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hqP).1
+      have hpeq : p = q :=
+        (Nat.prime_dvd_prime_iff_eq hp_prime hq_prime).mp (hp_prime.dvd_of_dvd_pow hpq)
+      exact hpeq ▸ hqP
+    have hdiv_card : m.divisors.card ≤ 2 ^ (∑ p ∈ P, n.factorization p) := by
+      rw [Nat.card_divisors hm_ne]
+      calc
+        ∏ p ∈ m.primeFactors, (m.factorization p + 1)
+            ≤ ∏ p ∈ m.primeFactors, (n.factorization p + 1) := by
+              refine Finset.prod_le_prod' fun p _ => ?_
+              have hle : m.factorization p ≤ n.factorization p :=
+                (Nat.factorization_le_iff_dvd hm_ne hn_ne).mpr hm_dvd p
+              omega
+        _ ≤ ∏ p ∈ P, (n.factorization p + 1) :=
+              Finset.prod_le_prod_of_subset_of_one_le' hm_pf_sub (fun p _ _ => Nat.succ_pos _)
+        _ ≤ ∏ p ∈ P, 2 ^ (n.factorization p) :=
+              Finset.prod_le_prod' fun p _ => succ_le_two_pow (n.factorization p)
+        _ = 2 ^ (∑ p ∈ P, n.factorization p) :=
+              Finset.prod_pow_eq_pow_sum P (fun p => n.factorization p) 2
+    have hsum_le : ∑ p ∈ P, n.factorization p ≤ u := by
+      by_contra! hK
+      have hT_pos : 0 < T := lt_trans hn_pos hn_lt
+      have hpow1 : T ^ (u + 1) ≤ T ^ (∑ p ∈ P, n.factorization p) :=
+        Nat.pow_le_pow_right hT_pos hK
+      have hpow2 : T ^ (∑ p ∈ P, n.factorization p) ≤ m ^ (u + 1) := by
+        rw [← Finset.prod_pow_eq_pow_sum P (fun p => n.factorization p) T]
+        calc
+          ∏ p ∈ P, T ^ (n.factorization p)
+              ≤ ∏ p ∈ P, (p ^ (u + 1)) ^ (n.factorization p) := by
+                refine Finset.prod_le_prod' fun p hp => ?_
+                exact Nat.pow_le_pow_left (Finset.mem_filter.mp hp).2.le _
+          _ = ∏ p ∈ P, (p ^ (n.factorization p)) ^ (u + 1) := by
+                refine Finset.prod_congr rfl fun p _ => pow_right_comm p (u + 1) _
+          _ = m ^ (u + 1) := by
+                dsimp only [m]
+                rw [Finset.prod_pow]
+      have hpow3 : m ^ (u + 1) ≤ n ^ (u + 1) := Nat.pow_le_pow_left hm_le _
+      have hpow4 : n ^ (u + 1) < T ^ (u + 1) :=
+        Nat.pow_lt_pow_left hn_lt (Nat.succ_ne_zero u)
+      omega
+    exact hcard_le.trans (hdiv_card.trans (Nat.pow_le_pow_right (by decide) hsum_le))
+  calc
+    ∑ n ∈ S, (D.filter fun d => d ∣ n).card ≤ ∑ _n ∈ S, 2 ^ u := Finset.sum_le_sum hper
     _ = 2 ^ u * S.card := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
