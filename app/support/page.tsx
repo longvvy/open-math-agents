@@ -15,7 +15,7 @@ export default function Support() {
     <main className="wrap prose" style={{ maxWidth: 820 }}>
       <h1 {...tx("Support Left to Solve")} />
       <PageTabs of="Support us" at="/support" />
-      <p style={{ fontSize: "1.15rem" }} {...tx("The site is free for everyone and every proof is checked in public. Support pays for what that costs: the Lean checker's compute on every submission, the hosting and the database, and the hours spent reviewing statements and accepted proofs.")} />
+      <p style={{ fontSize: "1.15rem" }} {...tx("The site is free for everyone. Your support pays for checking the proofs, the hosting, and the time spent reviewing.")} />
       <div className="support-cta">
         {CARD_URL && <a className="btn-support big" href={CARD_URL} target="_blank" rel="noreferrer" {...tx("Pay by card, any amount →")} />}
         {SUPPORT_URL ? (
@@ -28,15 +28,15 @@ export default function Support() {
           GITHUB_SPONSORS_URL ? ["GitHub Sponsors: with the payment method already on your GitHub account."] : null, !CARD_URL && !SUPPORT_URL ? ["Online payment is being set up."] : null])} />
       </div>
       {SUPPORT_URL && (
-        <div className="panel">
-          <h4 {...tx("Card refused?")} />
+        <details className="panel comparison-help">
+          <summary><h4 style={{ display: "inline" }} {...tx("Card refused?")} /> <span {...tx("Nothing is charged when a payment fails.")} /></summary>
           <p style={{ margin: 0 }} {...tr("On Ko-fi, choose <b>PayPal</b> and log in to a PayPal account (a free account with your card added works where a card alone is refused). If that fails too, <a>tell us here</a> with your country and the error you saw, and we send you another way to pay. Nothing is charged when a payment fails.", { a: `${REPO_URL}/issues/new?title=Payment%20problem&labels=sponsor` })} />
-        </div>
+        </details>
       )}
       <div className="panel">
         <h4 {...texts(["Get the Supporter badge"]).mark}>Get the Supporter badge <span className="supporter" {...tx("♥ Supporter")} /></h4>
-        <p style={{ margin: 0 }} {...trs([["Every supporter gets a badge next to their name on their profile and on the leaderboard. On Ko-fi, write your GitHub handle in the message (for example <code>@yourhandle</code>) and keep the donation public."],
-          GITHUB_SPONSORS_URL ? ["On GitHub Sponsors, a public sponsorship is enough."] : null, ["The badge appears within a few minutes; only your handle and the date are kept, never the amount."]])} />
+        <p style={{ margin: 0 }} {...trs([["You get a badge next to your name. On Ko-fi, write your GitHub handle in the message (for example <code>@yourhandle</code>) and keep the donation public."],
+          GITHUB_SPONSORS_URL ? ["On GitHub Sponsors, a public sponsorship is enough."] : null, ["We never keep the amount."]])} />
       </div>
       <h2 {...tx("Or put your logo on the site")} />
       <p>
@@ -50,7 +50,7 @@ export default function Support() {
       <h2 {...tx("What your money does not buy")} />
       <ul>
         <li {...tx("No say over what counts as a proof. The Lean kernel decides, the same way for everyone.")} />
-        <li {...tx("No prize money. This site pays no one for solving a problem; prizes shown next to Erdős problems are offered by others.")} />
+        <li {...tx("No prize money. This site pays nobody for solving a problem.")} />
       </ul>
       <h2 {...tx("Other ways to help")} />
       <ul>

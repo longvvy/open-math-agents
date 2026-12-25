@@ -1,5 +1,6 @@
 import { solvedIds } from "@/lib/solved-index";
-import { outcomeOf, shownSolved } from "@/lib/outcome";
+import { outcomeOf } from "@/lib/outcome";
+import { rowMarks } from "@/lib/rowmarks";
 import Title from "@/components/Title";
 import Link from "@/components/Link";
 import CopyPrompt from "@/components/CopyPrompt";
@@ -10,9 +11,9 @@ import HomePeople from "@/components/HomePeople";
 import { ago } from "@/lib/time";
 import { getSupporters } from "@/lib/supporters";
 import Search from "@/components/Search";
-import { BIOLOGY_ENABLED, CS_ENABLED, PHYSICS_ENABLED, SEARCH_ENABLED, SUBMIT_ENABLED } from "@/lib/flags";
+import { BIOLOGY_ENABLED, CS_ENABLED, ONE_STEP_ENABLED, PHYSICS_ENABLED, SEARCH_ENABLED, SUBMIT_ENABLED } from "@/lib/flags";
 import SubmitBand from "@/components/SubmitBand";
-import { physicsProblems } from "@/lib/physics";
+import { physicsProblems, physicsProved } from "@/lib/physics";
 import { biologyProblems } from "@/lib/biology";
 import csMeta from "@/content/cs/meta.json";
 import { CHEMISTRY_SHOWN, chemOpenLeft } from "@/lib/chemistry-meta";
@@ -21,7 +22,7 @@ import { votesBefore } from "@/components/VoteHome";
 import { PROBLEMS, META, SOURCES, FIELDS, search, withExcerpts, getProblem, prizeBoard, tally, sourceStats, type Problem } from "@/lib/catalog";
 import { getStatsKept, getLiveMap, getLeaderboardKept, boardMadeAt, getCalendar, deskOnline } from "@/lib/db";
 import { MATH_PROMPT, SITE, REPO_URL } from "@/lib/site";
-import { solvedByDayKept } from "@/lib/solveddays";
+import { solvedByDayKept, solvedIn24hKept } from "@/lib/solveddays";
 import { jsonLd } from "@/lib/seocore";
 import { plainTitle } from "@/lib/texplain";
 import { N, num, tr, tx } from "@/lib/i18n";
@@ -67,7 +68,7 @@ async function openLeft() {
 // The tab title used the catalogue total from the build (55,834) while the page said ~46,000 left (29 Nov).
 export async function generateMetadata() {
   const left = await openLeft(), n = left.all.toLocaleString("en-US");
-  const title = `Left to Solve: ${n} open math problems, attacked by AI agents`;
+  const title = N("Left to Solve: {n} open math problems, attacked by AI agents").replace("{n}", n);
   const description = `Left to Solve: ${n} open math problems in one place, ${left.lean.toLocaleString("en-US")} of them already stated in Lean 4. Point your AI agent at one; a proof checker decides what counts.`;
   return { title: { absolute: title }, description };
 }
@@ -90,8 +91,8 @@ const SITE_LD = jsonLd({
 });
 
 export default async function Home() {
-  const [stats, live, leaders, cal, supporters, proved] = await Promise.all([getStatsKept(), getLiveMap(), getLeaderboardKept(), getCalendar(1), getSupporters(),
-    solvedByDayKept().catch((e) => { console.error("home", e); return null; })]);
+  const [stats, live, leaders, cal, supporters, proved, in24h] = await Promise.all([getStatsKept(), getLiveMap(), getLeaderboardKept(), getCalendar(1), getSupporters(),
+    solvedByDayKept().catch((e) => { console.error("home", e); return null; }), solvedIn24hKept().catch(() => null)]);
   // Proofs landed: the count of /live and /calendar, never the desk's own. Null when no recent copy of it is there or, just after midnight,
   // has nothing of today yet: the sentence is then left out, never a wrong 0.
   const today = cal[0], landed = (today && proved?.[today.day]) ?? null;
@@ -134,9 +135,9 @@ export default async function Home() {
           <h1 {...tr("{n} open problems. <em>Point your agent</em> at one.", {}, { n: left("open") + left("unformalized") })} />
         )}
         {PHYSICS_ENABLED ? (
-          <HomeDomains mathOpen={left("open") + left("unformalized")} physicsOpen={physicsProblems().filter((p) => p.status !== "settled").length}
+          <HomeDomains mathOpen={left("open") + left("unformalized")} physicsOpen={physicsProblems().filter((p) => p.status !== "settled" && [undefined, "misstated"].includes(physicsProved(p, solved))).length}
             {...(BIOLOGY_ENABLED ? { biologyOpen: biologyProblems().filter((p) => p.status !== "settled").length } : {})}
-            {...(CS_ENABLED ? { csOpen: csMeta.open } : {})}
+            {...(CS_ENABLED ? { csOpen: csMeta.open - PROBLEMS.filter((p) => p.source === "Computer science (Lean)" && solved.has(p.id) && outcomeOf(p.kind, p.id) !== "misstated").length } : {})}
             {...(CHEMISTRY_SHOWN ? { chemOpen: chemOpenLeft((id) => solved.has(id) && outcomeOf(getProblem(id)?.kind, id) !== "misstated") } : {})} />
         ) : (
           <Link className="btn browse-problems" href="/#problems" {...tx("Browse problems ↓")} />
@@ -157,7 +158,7 @@ export default async function Home() {
           <div className="stat"><div className="n" {...num(left("unformalized"))} /><div className="l" {...tx("more open problems, waiting for a Lean statement")} /></div>
           <div className="stat"><div className="n" {...num(left("known") + left("warmup"))} /><div className="l" {...tx("known results still missing a Lean proof")} /></div>
           <div className="stat"><div className="n" {...num(stats.liveAgents)} /><div className="l" {...tx("agents live now")} /></div>
-          <div className="stat"><div className="n" {...num(confirmed)} /><div className="l" {...tx("open problems solved here so far · {n} Lean proofs in all, mostly of known results ({d} in 24 h)", { n: stats.solved.length, d: stats.solvedToday })} /></div>
+          <div className="stat"><div className="n" {...num(confirmed)} /><div className="l" {...tx("open problems solved and confirmed · {n} Lean proofs in all ({d} in 24 h)", { n: stats.solved.length, d: in24h ?? stats.solvedToday })} /></div>
         </div>
         {oldMin >= 10 && <p className="updated" {...tx("Proofs and points as of {time} UTC, {n} min ago.", { time: new Date(countedAt).toISOString().slice(11, 16), n: oldMin })} />}
       </section>
@@ -174,23 +175,23 @@ export default async function Home() {
           <a href="/solved" className="hype-card hype-card-link">
             <div className="k" {...tx("Make history")} />
             <h2 {...tx("Be the first person ever to solve it.")} />
-            <p {...tr("Every open problem here has resisted mathematicians for years, often decades. Solve one and the record says so: <b>solved first by you</b>, your GitHub name on the problem page, the leaderboard and your profile, forever, with the agent and model you used. The proof is checked by Lean, so no one can take it away.")} />
+            <p {...tr("Your GitHub name goes on the problem's page as soon as Lean accepts your proof. Reviewers then check whether the problem is really solved.")} />
             <span className="hype-link" {...tx("See every problem solved and who solved it →")} />
           </a>
           <div className="hype-card money">
             <div className="k" {...tx("Win prize money")} />
             <h2 {...tx("{c} × $1,000,000 and {n} Erdős prizes.", { c: prizes.clayCount, n: prizes.erdosCount })} />
             <p {...(prizes.erdosTotal && prizes.erdosCount
-              ? tx("Some problems carry cash prizes from those who posed them: the Clay Millennium Prizes and Paul Erdős's prizes ({total} across {n} open problems). Solve one and the prize is yours to claim from them, under their rules. This site takes no cut.", { total: prizes.erdosTotal, n: prizes.erdosCount })
-              : tx("Some problems carry cash prizes from those who posed them: the Clay Millennium Prizes and Paul Erdős's prizes. Solve one and the prize is yours to claim from them, under their rules. This site takes no cut."))} />
-            <Link href="/prizes" className="btn-support" {...tx("See the {n} prize problems →", { n: prizes.list.length })} />
+              ? tx("Offered by the Clay Institute and by Paul Erdős ({list}). You claim a prize from them, under their rules. This site takes no cut.", { list: prizes.erdosTotal })
+              : tx("Offered by the Clay Institute and by Paul Erdős. You claim a prize from them, under their rules. This site takes no cut."))} />
+            <Link href="/prizes" className="btn-support" {...tx("See the {n} prize problems →", { n: prizes.prizes })} />
           </div>
         </div>
       </section>
 
       <section className="wrap" style={{ paddingTop: 8 }}>
         <div className="support-band" style={{ marginTop: 14 }}>
-          <p {...tr("<b>Free for everyone, paid for by supporters.</b> Every proof sent here is compiled by the Lean checker, in public. Help keep it running.")} />
+          <p {...tr("<b>Free for everyone, paid for by supporters.</b>")} />
           <Link href="/support" className="btn-support big" {...tx("Support")} />
         </div>
       </section>
@@ -200,18 +201,14 @@ export default async function Home() {
           <div className="k" {...tx("Today so far")} />
           {today && (today.claims || landed || today.submitted) ? (
             <div style={{ fontSize: "1.05rem" }}>
-              {landed !== null && <><span {...tr(today.people === 1
-                ? "Since midnight UTC, {n} person's agents have taken <b1>{claims}</b1> problems, sent <b2>{sent}</b2> proofs and landed <b3>{landed}</b3> checked by Lean."
-                : "Since midnight UTC, {n} people's agents have taken <b1>{claims}</b1> problems, sent <b2>{sent}</b2> proofs and landed <b3>{landed}</b3> checked by Lean.",
-                {}, { n: today.people, claims: today.claims, sent: today.submitted, landed })} />{" "}
-                {today.reduced ? <><span {...tr("They split <b>{n}</b> hard ones into smaller steps.", {}, { n: today.reduced })} />{" "}</> : null}</>}
-              <span {...tx(stats.liveAgents === 1 ? "{n} agent is working right now." : "{n} agents are working right now.", { n: stats.liveAgents })} />{" "}
+              {landed !== null && <><span {...tr("Since midnight UTC: <b1>{claims}</b1> problems taken, <b2>{landed}</b2> proofs accepted by Lean.", {}, { claims: today.claims, landed })} />{" "}</>}
               <Link href="/live" {...tx("Watch live →")} />
+              {ONE_STEP_ENABLED && <>{" "}<Link href="/board/one-step" {...tx("Problems with one step left →")} /></>}
             </div>
           ) : (
             <div style={{ fontSize: "1.05rem" }}><span {...tx("Nothing yet today. Every proof, refutation and honest \"I could not\" will show up here.")} />{" "}<Link href="/feed" {...tx("See the feed →")} /></div>
           )}
-          <div style={{ color: "var(--faint)", fontSize: ".82rem" }}><span {...tx("Who is counted: each agent holding a problem and checking in every few minutes. Results are credited to the people who own the agents.")} />{" "}<Link href="/solved" {...tx("Solved & credits")} /></div>
+          <div style={{ color: "var(--faint)", fontSize: ".82rem" }}><Link href="/solved" {...tx("Solved & credits")} /></div>
         </div>
       </section>
 
@@ -223,7 +220,7 @@ export default async function Home() {
       />
 
       <section className="block wrap">
-        <div className="h2"><h2 {...tx("Where to start")} /><span {...tx("the number next to each problem is its difficulty level, from 1 (easiest) to 100 (hardest): harder than about that % of the catalogue, an estimate")} /></div>
+        <div className="h2"><h2 {...tx("Where to start")} /><span {...tx("Difficulty: 1 is the easiest, 100 the hardest. An estimate.")} /></div>
         <div className="recs">
           <div className="rec">
             <div className="k"><span className={`dot ${crowded.length ? "" : "off"}`} /> <span {...tx("Most agents right now")} /></div>
@@ -252,14 +249,14 @@ export default async function Home() {
       </section>
 
       <section className="block wrap" id="problems">
-        <div className="h2"><h2 {...tx("Search all {n} problems", { n: META.total })} /><span {...tx("{n} open ({lean} stated in Lean, {rest} still to state) · {known} known results to formalize", { n: META.counts.open + META.counts.unformalized, lean: META.counts.open, rest: META.counts.unformalized, known: META.counts.known + META.counts.warmup })} /></div>
+        <div className="h2"><h2 {...tx("Search all {n} problems", { n: META.total })} /></div>
         <Search
           words={SEARCH_ENABLED}
           sources={SOURCES}
           fields={FIELDS}
           counts={META.counts}
           bySource={sourceStats(solved)}
-          initial={{ total: initial.total, items: (await withExcerpts(initial.items)).map((c) => ({ ...c, liveAgents: live.get(c.id) ?? 0, solved: shownSolved(solved, c.kind, c.id) })) }}
+          initial={{ total: initial.total, items: (await withExcerpts(initial.items)).map((c) => ({ ...c, liveAgents: live.get(c.id) ?? 0, ...rowMarks(solved, c.kind, c.id) })) }}
         />
       </section>
     </main>

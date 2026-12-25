@@ -6,6 +6,7 @@ import { fit, N, ta, texts, tx } from "@/lib/i18n";
 const SAID = [
   N("Please correct the fields marked below."), N("Something went wrong. Nothing was saved. Please try again."), N("No connection. Nothing was saved. Please try again."), N("Proposals are not open yet. Please try again later."),
   N("The proposal is too long."), N("You have sent several proposals today. Please wait a day before sending more."), N("We have received many proposals today. Please try again tomorrow."), N("Nothing was saved. Please try again in a minute."),
+  N("The title needs at least {n} characters."), N("The statement needs at least {n} characters."), N("Why it is open needs at least {n} characters."),
   N("Choose mathematics, physics or biology."), N("Give at least one link (a paper, arXiv, a survey or a forum question)."), N("Give at most {n} links."), N("Not a link: {link}"), N("This email address does not look right."), N("Please accept the CC BY-SA 4.0 licence for the text."),
 ];
 
@@ -53,7 +54,7 @@ export default function SubmitForm() {
     <form className="pp-form" onSubmit={submit} noValidate>
       <div>
         <h1 {...tx("Submit a problem")} />
-        <p className="pp-lead" {...tx("Know an open problem that is not on Left to Solve yet? Send it here. A maintainer reads every proposal before anything is published.")} />
+        <p className="pp-lead" {...tx("Know an open problem that is not here yet? A maintainer reads every proposal before anything is published.")} />
       </div>
       {message && <p className="callout" role="alert" {...fit(message, SAID)} />}
       <fieldset className="pp-domains">

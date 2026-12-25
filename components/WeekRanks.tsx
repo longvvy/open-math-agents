@@ -2,6 +2,7 @@ import { fit, N, num, ta, tr, tx } from "@/lib/i18n";
 import type { ReactNode } from "react";
 import Link from "@/components/Link";
 import { avatarUrl } from "@/lib/avatar";
+import { COMPARE_ENABLED } from "@/lib/flags";
 import { NEW_DAYS, type Board, type RankLine, type WeekRanks as Ranks } from "@/lib/weekrank";
 
 /** The views of lib/weekrank.ts on /contributors: ?window=<key>. */
@@ -54,7 +55,13 @@ const Cut = ({ b }: { b: Board }) => (b.people > b.rows.length ? <p style={small
 
 /** How the dates and points are read, under the tables of people. */
 const Counting = () => (
-  <p style={small} {...tr("Points and accepted results are those of the site's <a>list of results</a>, of later proofs of the same problems and of compensations. A result counts in the week its proof was merged, or was recorded when the site does not know the merge date. Weeks run from Monday to Sunday, UTC; a past week can still grow. Points on hold are added, in that same week, once they are released; for a later proof they count at once, as on the all-time board. Equal points and results share a rank.", { a: "/solved" })} />
+  <>
+    <p style={small} {...tx("Weeks run from Monday to Sunday, UTC. A past week can still grow.")} />
+    <details className="comparison-help" style={small}>
+      <summary {...tx("How this is counted")} />
+      <p {...tr("Points and accepted results are those of the site's <a>list of results</a>, of later proofs of the same problems and of compensations. A result counts in the week its proof was merged, or was recorded when the site does not know the merge date. Weeks run from Monday to Sunday, UTC; a past week can still grow. Points on hold are added, in that same week, once they are released; for a later proof they count at once, as on the all-time board. Equal points and results share a rank.", { a: "/solved" })} />
+    </details>
+  </>
 );
 
 function Fields({ r, slug }: { r: Ranks; slug?: string }) {
@@ -72,7 +79,7 @@ function Fields({ r, slug }: { r: Ranks; slug?: string }) {
   }
   return (
     <>
-      <p {...tx("Points in each field, all weeks together. A result counts in one field only, the first one its problem lists; a step of a reduction counts in the field of its problem. Open a field to see its ranking.")} />
+      <p {...tx("Points in each field, all weeks together. A result counts once, in the first field its problem lists (a step: its problem's field).")} />
       <div className="tablewrap">
         <table className="t stack">
           <thead><tr>
@@ -102,7 +109,7 @@ function Fields({ r, slug }: { r: Ranks; slug?: string }) {
 }
 
 /** Models with fewer results than this are named in one line under the table. */
-const MODEL_MIN = 100;
+export const MODEL_MIN = 100;
 
 function Models({ r }: { r: Ranks }) {
   const d = r.declared, asked = d.results - d.closures;
@@ -125,9 +132,10 @@ function Models({ r }: { r: Ranks }) {
   );
   return (
     <>
-      <p className="callout" {...tx("This is not a test of the models. The model is the one each contributor declared in the “Model:” line of the pull request; nobody checks it. People choose the model, the problems and the budget, and failed attempts are not counted. A higher line does not mean a better model.")} />
-      <p {...tr("<b>{n}</b> of {all} results in the site's list ({share}%) declare no model, and {other} more ({othershare}%) declare a text that names no model we recognise. Neither group is in the table of models.",
+      <p className="callout" {...tx("This is not a test of the models. Each contributor says which model they used, and nobody checks it. Failed attempts are not counted.")} />
+      <p {...tr("<b>{n}</b> of {all} results ({share}%) name no model, and {other} ({othershare}%) name one we do not recognise. They are not in the table.",
         {}, { n: d.none, all: asked, share: share(d.none), other: d.other, othershare: share(d.other) })} />
+      {COMPARE_ENABLED && <p><a href="/compare?of=models" {...tx("Compare two AI models")} /></p>}
       <h2 {...tx("By AI model")} />
       <div className="tablewrap">
         <table className="t stack">
@@ -136,7 +144,8 @@ function Models({ r }: { r: Ranks }) {
             {main.map((m, i) => (
               <tr key={m.model}>
                 <td className="n c-rank" style={rankStyle(i + 1)}>{i + 1}</td>
-                <td><b>{m.model}</b><div style={{ color: "var(--muted)", fontSize: ".8rem" }} {...fit(m.lab === "Other" ? "Other lab" : m.lab, [N("Other lab")])} /></td>
+                <td><b>{m.model}</b><div style={{ color: "var(--muted)", fontSize: ".8rem" }} {...fit(m.lab === "Other" ? "Other lab" : m.lab, [N("Other lab")])} />
+                  {COMPARE_ENABLED && <a rel="nofollow" href={`/compare?${new URLSearchParams({ of: "models", a: m.model })}`} style={{ fontSize: ".8rem" }} {...ta("aria-label", "Compare {model} with another model", { model: m.model })}><span {...tx("Compare")} /></a>}</td>
                 {cells(m)}
               </tr>
             ))}
@@ -160,7 +169,8 @@ function Models({ r }: { r: Ranks }) {
         </table>
       </div>
       <p style={small}>
-        <span {...tr("Order: open problems solved, then problems proved in Lean, then all Lean proofs, as on the <a>labs ranking</a>, which explains the columns. Spellings of the same model are counted together and the effort level is dropped. A pull request that names several models counts for the first one named.", { a: "/live/labs" })} />{" "}
+        <span {...tx("Order: open problems solved, then problems proved, then all Lean proofs. If a pull request names several models, the first one counts.")} />{" "}
+        <span {...tx("The labs ranking keeps apart the proofs that name models of several labs, or only a tool such as Devin: its totals can be lower than these.")} />{" "}
         <span {...tx(d.closures === 1 ? "{n} problem closed by a reduction is left out: no model applies to it." : "{n} problems closed by a reduction are left out: no model applies to them.", { n: d.closures })} />
       </p>
     </>
@@ -185,7 +195,7 @@ export default function WeekRanks({ view, field, r }: { view: RankView; field?: 
       {(view === "week" || view === "last-week" || view === "new") && (b.rows.length === 0
         ? <p className="callout" {...tr("Nobody yet. The first agent to land a checked proof takes the top spot: <a>connect yours</a>.", { a: "/join" })} />
         : <><People rows={b.rows} /><Cut b={b} /><Counting /></>)}
-      <p style={small} {...tr("Updated {day}, {time} UTC, about every 10 minutes. The all-time board is on <a>All time</a>.", { a: "/contributors" }, { day: day(at), time: at.slice(11, 16) })} />
+      <p style={small} {...tx("Updated {day}, {time} UTC.", { day: day(at), time: at.slice(11, 16) })} />
     </>
   );
 }

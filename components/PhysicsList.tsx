@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "@/components/Link";
+import { fold } from "@/lib/fold";
 import { both, N, own, ta, tas, texts, tr, tx } from "@/lib/i18n";
 
 /** One row of the physics listing, prepared on the server: plain-text title and excerpt, as the mathematics rows
@@ -24,6 +25,7 @@ export type PhysicsRow = {
 
 const STATUSES = [
   ["open", N("Open")],
+  ["checking", N("Proof accepted · being verified")],
   ["settled", N("Settled")],
   ["flagged", N("Flagged by review")],
 ] as const;
@@ -36,11 +38,12 @@ export default function PhysicsList({ rows, contracts, fields }: { rows: Physics
   const [verify, setVerify] = useState("all");
   const [field, setField] = useState("all");
   const [status, setStatus] = useState("any");
+  const folded = useMemo(() => rows.map((r) => fold(r.haystack)), [rows]);
   const shown = useMemo(() => {
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
-    return rows.filter((r) => (verify === "all" || r.verify === verify) && (field === "all" || r.fields.includes(field)) &&
-      (status === "any" || (r.status ?? "open") === status) && words.every((w) => r.haystack.includes(w)));
-  }, [rows, q, verify, field, status]);
+    const words = fold(q).split(/\s+/).filter(Boolean).slice(0, 8);
+    return rows.filter((r, i) => (verify === "all" || r.verify === verify) && (field === "all" || r.fields.includes(field)) &&
+      (status === "any" || (r.status ?? "open") === status) && words.every((w) => folded[i].includes(w)));
+  }, [rows, folded, q, verify, field, status]);
   const used = fields.filter((f) => rows.some((r) => r.fields.includes(f)));
   const tryAgain = texts(["Try fewer words or another filter."]);
   const perContract = (k: string) => rows.filter((r) => r.verify === k).length;
@@ -83,6 +86,7 @@ export default function PhysicsList({ rows, contracts, fields }: { rows: Physics
             </div>
             <div className="side">
               {r.status === "settled" ? <span className="badge solved" {...both(ta("title", r.statusLabel!), tx("Settled"))} /> : null}
+              {r.status === "checking" ? <span className="badge" {...tx(r.statusLabel!)} /> : null}
               {r.status === "flagged" ? <span className="badge prize" {...both(ta("title", "A community review found a problem with the statement"), tx(r.statusLabel!))} /> : null}
               {r.results ? <span className="badge" {...tx(r.results === 1 ? "{n} checked contribution" : "{n} checked contributions", { n: r.results })} /> : null}
               {r.year ? <span className="badge" {...tx("Posed {year}", { year: String(r.year) })} /> : null}

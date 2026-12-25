@@ -21,6 +21,7 @@ const STUBS = {
     export const deskCall = async (fn, a) => T.answer(fn, a);
     export const deskAside = async (fn, a) => { T.calls.push([fn, a]); const r = T.answer(fn, a); if (r instanceof Error) throw r; return r; };
     export const getSolvedWhere = async (keep) => T.solved && T.solved.filter((s) => keep(s.problem_id, s.handle));
+    export const solvedAsOf = () => T.proofsAt ?? null;
     export const getStepsNearOrNull = async () => T.steps;`,
   // hooks without a page: one component, drawn again by hand (the test of the button)
   "follow:hooks": `const T = globalThis.__follow;
@@ -28,6 +29,7 @@ const STUBS = {
     export const useRef = (v) => useState({ current: v })[0];
     export const useEffect = (f, on) => { const [o, set] = useState({ on: null }); if (JSON.stringify(o.on) !== JSON.stringify(on)) { o.end?.(); o.on = on; o.end = f(); } };`,
   "@/components/Link": "export default (p) => p.children;",
+  "@/components/AsOf": "export default (p) => p.at ? `counted at ${p.at}` : null;",
   "@/lib/catalog": "const P = { 'mo-1': { title: 'A $x^2$ problem' }, X: { title: 'X' } }; export const getProblem = (id) => P[id]; export const settledEntry = () => null; export const resolveId = (id) => (id === 'old-1' ? 'mo-1' : null);",
   "@/lib/followdomain": "const P = { 'bb84-x': { title: 'A physics problem', results: [{ by: ['Ann'], pr: 5, date: '2026-12-21', outcome: 'certified' }] } }; export const domainProblem = (id) => P[id] ?? null;",
   "@/lib/submissions": "export const getPrList = async () => globalThis.__follow.prs && { prs: globalThis.__follow.prs };",
@@ -113,8 +115,8 @@ test("the numbers and the kinds are those of the database", () => {
 test("the receipts: the latest 5 of each path, through the indexes only", () => {
   const db = new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE sub_receipts (seq INTEGER PRIMARY KEY, received_at TEXT, handle TEXT, path TEXT); CREATE INDEX sub_receipts_path ON sub_receipts (path, seq);
-    CREATE TABLE sub_queue (seq INTEGER PRIMARY KEY, state TEXT, updated_at TEXT)`);
-  for (let i = 1; i <= 40; i++) db.exec(`INSERT INTO sub_receipts VALUES (${i}, 't${i}', 'h', 'proofs/${i % 2 ? "X" : "it''s"}.lean'); INSERT INTO sub_queue VALUES (${i}, 'queued', 'u')`);
+    CREATE TABLE sub_queue (seq INTEGER PRIMARY KEY, state TEXT, updated_at TEXT, reason TEXT)`);
+  for (let i = 1; i <= 40; i++) db.exec(`INSERT INTO sub_receipts VALUES (${i}, 't${i}', 'h', 'proofs/${i % 2 ? "X" : "it''s"}.lean'); INSERT INTO sub_queue VALUES (${i}, 'queued', 'u', NULL)`);
   const q = db.prepare(lib.RECEIPTS_SQL), arg = JSON.stringify(["X", "it's", "none"].flatMap(core.pathsOf));
   assert.deepEqual(q.all(arg).map((r) => r.seq).sort((a, b) => a - b), [31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
   const plan = db.prepare(`EXPLAIN QUERY PLAN ${lib.RECEIPTS_SQL}`).all(arg).map((r) => r.detail);
@@ -171,6 +173,13 @@ test("the page: a visit is recorded only when everything was read", async () => 
   T.calls.length = 0;
   let p = await lib.readFollowing("s");
   assert.deepEqual([p.missing, p.rows.map((r) => r.freshTotal), T.calls.map((c) => c[0])], [[], [1, 1], ["follow_list", "follow_visit"]]);
+  // From an old copy of the accepted proofs: dated; over half an hour old, the visit is not recorded, so that a proof accepted since is still new next time.
+  for (const [min, seen] of [[10, true], [31, false], [300, false]]) {
+    T.calls.length = 0; T.proofsAt = Date.now() - min * 60_000;
+    const late = await lib.readFollowing("s");
+    assert.deepEqual([late.asOf, late.missing, T.calls.some((c) => c[0] === "follow_visit")], [T.proofsAt, [], seen], `${min} minutes`);
+  }
+  T.proofsAt = null; T.calls.length = 0;
   assert.equal(p.rows[1].news[0].text, `Proof accepted: ${lib.followTitle("mo-1")}`);
   T.prs = null; T.calls.length = 0;
   p = await lib.readFollowing("s");
@@ -287,7 +296,7 @@ test("a problem settled without Lean: its accepted results are its news, new unt
 });
 
 test("after a login asked for by Follow: back to that page, once, in this tab, and only on this site", async (t) => {
-  const { goBack, rememberPage, samePage } = await import("../lib/backto.ts"), tick = () => new Promise((r) => setTimeout(r, 5));
+  const { forgetPage, goBack, rememberPage, samePage } = await import("../lib/backto.ts"), tick = () => new Promise((r) => setTimeout(r, 5));
   const kept = new Map(), went = [], at = (pathname, search = "") => { globalThis.location = { pathname, search, hash: "", replace: (x) => went.push(x) }; };
   globalThis.sessionStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
   t.after(() => { delete globalThis.location; delete globalThis.sessionStorage; });
@@ -298,6 +307,9 @@ test("after a login asked for by Follow: back to that page, once, in this tab, a
   assert.deepEqual(went, [], "not before the browser has what it must have (the account's language)"); ready(); await tick(); assert.deepEqual(went, ["/physics/p/bb84-x"]);
   kept.set("lts-back", JSON.stringify({ to: "/p/Y", at: Date.now() })); goBack(async () => { throw new Error("no answer"); }); await tick(); assert.equal(went.pop(), "/p/Y", "it goes back all the same");
   kept.set("lts-back", JSON.stringify({ to: "/p/X", at: Date.now() - 16 * 60_000 })); goBack(); await tick(); assert.equal(went.length, 1, "too old");
+  went.length = 0; at("/p/Z"); rememberPage(); kept.set("lts-vote", "{}"); at("/login"); forgetPage(); assert.equal(kept.size, 2, "the same login");
+  at("/vote"); forgetPage(); at("/account/work"); goBack(); await tick(); assert.deepEqual([kept.size, went], [0, []], "given up, then Log in from the header: one's own page");
+  assert.match(read("components/NavController.tsx"), /closest\('nav\.nav a\[href="\/login"\]'\)\) forgetPage\(\)/);
   for (const to of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "/login", "/account/work", "/api/x", "", null, 3]) assert.equal(samePage(to), false, String(to));
 });
 

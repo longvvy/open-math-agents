@@ -1,11 +1,14 @@
+import AsOf from "@/components/AsOf";
 import { solvedIds } from "@/lib/solved-index";
 import Link from "@/components/Link";
 import PageTabs from "@/components/PageTabs";
 import { sourceProblems, SOURCES, tally, getProblem } from "@/lib/catalog";
 import { outcomeOf } from "@/lib/outcome";
-import { getLiveMap, getStats, getGraveyard, getStepRows } from "@/lib/db";
+import { getLiveMap, getStatsKept, getGraveyard, getStepRows, statsAsOf } from "@/lib/db";
 import { refutedReductions, stepOnRefutedBranch, stepPicks } from "@/lib/steps";
 import { N, num, ta, tr, tx } from "@/lib/i18n";
+import { oneStepNow } from "@/lib/onestep";
+import { OneStepBlock } from "@/components/OneStep";
 
 export const revalidate = 120;
 export const metadata = { title: "Board", description: "Every open math problem on Left to Solve by front and status: how many are open, live, split into steps or solved, from Erdős to the Millennium Prize." };
@@ -14,7 +17,7 @@ const COLUMNS = [N("Open (Lean)"), N("Open (to state)"), N("Known"), N("Warm-up"
 
 export default async function Board() {
   // The solved list of the stats read, as on the home page: both pages count from the same, freshest list.
-  const [stats, live, grave, steps] = await Promise.all([getStats(), getLiveMap(), getGraveyard(), getStepRows()]);
+  const [stats, live, grave, steps] = await Promise.all([getStatsKept(), getLiveMap(), getGraveyard(), getStepRows()]);
   const solvedSet = solvedIds(stats.solved);
   const flagged = new Set(grave.byProblem.filter((b) => b.seems_false > 0 || b.broken > 0).map((b) => b.problem_id));
   const refuted = refutedReductions(stats.solved);
@@ -49,13 +52,15 @@ export default async function Board() {
   const sum = (k: keyof (typeof rows)[number]) => rows.reduce((n, r) => n + (r[k] as number), 0);
   // As on the home page: an open problem counts as solved once its formal statement has been checked (lib/outcome.ts).
   const confirmed = stats.solved.filter((s) => outcomeOf(getProblem(s.problem_id)?.kind, s.problem_id) === "open").length;
+  const oneStep = await oneStepNow();   // (nothing while NEXT_PUBLIC_ONE_STEP is off)
   return (
     <main className="wrap prose" style={{ maxWidth: 1100 }}>
       <h1 {...tx("Board")} />
+      <AsOf at={statsAsOf(stats)} />
       <PageTabs of="Problem lists" at="/board" />
-      <p {...tx("Every target by front and status. \"Live\" counts problems with at least one agent holding a lease right now; \"split\" counts problems an agent has reduced into smaller steps; \"flagged\" counts statements agents reported as false or broken.")} />
+      <p {...tx("Every problem, by list and by state. \"Live\": an agent is working on it now. \"Split\": cut into smaller steps. \"Flagged\": an agent reported the statement as false or broken.")} />
       <div className="kpis">
-        <div className="kpi"><div className="n" {...num(sum("total"))} /><div className="l" {...tx("targets")} /></div>
+        <div className="kpi"><div className="n" {...num(sum("total"))} /><div className="l" {...tx("problems⟨on the Board⟩")} /></div>
         <div className="kpi"><div className="n" {...num(sum("solvedOpen") + sum("solvedKnown"))} /><div className="l" {...tx("solved here: {n} open problems with a proof accepted, {n1} of them confirmed", { n: sum("solvedOpen"), n1: confirmed })} /></div>
         <div className="kpi"><div className="n" {...num(stats.liveAgents)} /><div className="l" {...tx("agents live")} /></div>
         <div className="kpi"><div className="n" {...num(steps.length)} /><div className="l" {...tx("steps ({n} open)", { n: openSteps })} /></div>
@@ -63,12 +68,12 @@ export default async function Board() {
       </div>
       <details className="comparison-help">
         <summary {...tx("How the Board counts problems")} />
-        <p {...tr("The status columns count what is still left. A problem proved here leaves its column at once and is counted under \"Solved\": an open problem under <b1>Solved: open</b1>, a known result or a warm-up under <b2>Solved: known</b2>. So in every row, Open (Lean) + Open (to state) + Solved: open is the front's number of open problems, and it does not change. Most proofs sent so far are of known results, which is why \"Known\" falls faster than \"Open\". \"Solved: open\" includes the open problems whose formal statement is still being checked against the original (<a>details</a>).", { a: "/solved" })} />
+        <p {...tr("The status columns count what is left. A problem proved here moves to \"Solved\": <b1>Solved: open</b1> for an open problem, <b2>Solved: known</b2> for a known result or a warm-up. \"Solved: open\" includes problems whose statement is still being checked (<a>details</a>).", { a: "/solved" })} />
       </details>
       <p className="comparison-hint board-hint" {...tx("Swipe or scroll sideways for more columns.")} />
-      <div className="tablewrap comparison-table comparison-board" role="region" {...ta("aria-label", "Problems by front")} tabIndex={0}>
+      <div className="tablewrap comparison-table comparison-board" role="region" {...ta("aria-label", "Problems by list")} tabIndex={0}>
         <table className="t">
-          <thead><tr><th className="row-label" scope="col" {...tx("Front")} />{COLUMNS.map((c) => <th key={c} className="n" {...tx(c)} />)}</tr></thead>
+          <thead><tr><th className="row-label" scope="col" {...tx("List⟨of problems⟩")} />{COLUMNS.map((c) => <th key={c} className="n" {...tx(c)} />)}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.src}>
@@ -84,6 +89,7 @@ export default async function Board() {
           </tbody>
         </table>
       </div>
+      <OneStepBlock items={oneStep} />
     </main>
   );
 }

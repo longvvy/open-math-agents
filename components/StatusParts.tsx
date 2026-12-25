@@ -47,7 +47,7 @@ function Head({ text, parts }: { text: string; parts: ReturnType<typeof partsOf>
   const known = N("Everything read is working. Not known:"), one = parts.find((p) => text === `${p.name} stopped` || text === `${p.name}: needs a look`);
   if (one) return <span {...tx(text.endsWith("stopped") ? "{word} stopped" : "{word}: needs a look", { word: one.name })} />;
   if (!text.startsWith(known)) return <span {...ops(text)} />;
-  return <><span {...tx(known)} /> {parts.filter((p) => p.level === "unknown").map((p, i) => <span key={p.key}>{i > 0 && ", "}<span {...ops(p.name)} /></span>)}</>;
+  return <span><span {...tx(known)} /> {parts.filter((p) => p.level === "unknown").map((p, i) => <span key={p.key}>{i > 0 && ", "}<span {...ops(p.name)} /></span>)}</span>; // (one element: .s-head is a flex box, loose words became columns on a phone)
 }
 
 const Box = ({ title, children }: { title: string; children: ReactNode }) => <section className="st-box"><h2 {...tx(title)} />{children}</section>;
@@ -91,7 +91,7 @@ export default function StatusParts({ view, now, desk, mail }: { view: OpsView; 
             <h3 {...tx("Files sent through the site, waiting")} />
             <p className="st-n">{files ? <span {...count(files.waiting)} /> : "–"}<small {...(files ? tx("as of {time} UTC", { time: hhmm(s!.at) }) : tx("not read"))} /></p>
             {files && <p>{moved && <><span {...tx(moved.change === 0 ? "As many as {hours} hours before." : moved.change < 0 ? "{n} fewer than {hours} hours before." : "{n} more than {hours} hours before.", { n: Math.abs(moved.change), hours: moved.over })} />{" "}</>}
-              <span {...(pace ? tx("At the pace of the last {hours} hours ({n} files decided an hour), the whole queue would take about {dur}. Files are not taken strictly in order, so one file can be faster or slower.", { hours: Math.round(pace.over), n: pace.perHour, dur: about(pace.hours).replace("about an hour", "1 hour").replace("about ", "") }) : tx("Its pace is not recorded for long enough yet, so no waiting time is given."))} /></p>}
+              <span {...(pace ? tx("At the pace of the last {hours} hours, the whole queue would take about {dur}. Files are not taken strictly in order.", { hours: Math.round(pace.over), dur: about(pace.hours).replace("about an hour", "1 hour").replace("about ", "") }) : tx("Its pace is not recorded for long enough yet, so no waiting time is given."))} /></p>}
             <p><Link href="/live/queue" {...tx("The queue in detail →")} /> · <Link href="/track" {...tx("Where is my submission? →")} /></p>
           </div>
         </Box>
@@ -108,9 +108,13 @@ export default function StatusParts({ view, now, desk, mail }: { view: OpsView; 
             ))}
           </ul>
         )}
-        {stops.since !== null && <p className="q-note"><span {...tx("Recorded since {day}, {time} UTC, every five minutes; what came before is not known.", { day: new Date(stops.since).toISOString().slice(0, 10), time: hhmm(stops.since) })} /> <span {...tx("Counted as stopped: at least {a} passed pull requests waiting and none merged for {b} minutes, or at least {c} website files waiting and none landed for {d}.", { a: LIMITS.merger.waiting, b: LIMITS.merger.down, c: LIMITS.site.waiting, d: LIMITS.site.down })} /></p>}
+        {stops.since !== null && <>
+          <p className="q-note" {...tx("Recorded since {day}.", { day: new Date(stops.since).toISOString().slice(0, 10) })} />
+          <details className="comparison-help"><summary {...tx("What counts as stopped")} />
+            <p className="q-note"><span {...tx("Recorded since {day}, {time} UTC, every five minutes; what came before is not known.", { day: new Date(stops.since).toISOString().slice(0, 10), time: hhmm(stops.since) })} /> <span {...tx("Counted as stopped: at least {a} passed pull requests waiting and none merged for {b} minutes, or at least {c} website files waiting and none landed for {d}.", { a: LIMITS.merger.waiting, b: LIMITS.merger.down, c: LIMITS.site.waiting, d: LIMITS.site.down })} /></p></details>
+        </>}
       </Box>
-      <p className="q-note" {...tx("Every figure is read by the site itself from its own records. A part whose reading is too old is shown as not known. Not covered yet: the batch checker, the physics merger, voting, cleanup and deploys.")} />
+      <p className="q-note" {...tx("A reading that is too old is shown as not known. Not covered yet: the batch checker, the physics merger, voting, cleanup and deploys.")} />
     </main>
   );
 }

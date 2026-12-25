@@ -9,7 +9,7 @@ import { N, tx } from "@/lib/i18n";
 
 // Per proposal and per key: never stored by the page cache (worker/entry.ts skips /submit).
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Your proposal", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: N("Your proposal"), robots: { index: false, follow: false } };
 
 // (the words of lib/proposals-core.ts STATUS_LABEL)
 const LABELS = [N("Waiting for review"), N("Approved"), N("Not accepted")];
@@ -32,7 +32,7 @@ export default async function ProposalStatus({ params, searchParams }: Props) {
     <main className="wrap" style={{ paddingTop: 64, paddingBottom: 72, maxWidth: 980 }}>
       {waiting ? <span className="pp-ok" {...tx("Received")} /> : null}
       <h1 className="ptitle" style={{ fontSize: "clamp(2.2rem, 5vw, 3.4rem)" }} {...tx(waiting ? "Thank you. Your problem is in the queue." : p.status === "approved" ? "Your problem was accepted." : "Your problem was not accepted.")} />
-      <p className="pp-lead" style={{ marginBottom: 28 }} {...(waiting ? tx("The maintainer reads every proposal. Nothing is published before that. Keep the link below to see the decision.") : { children: `“${p.title}”` })} />
+      <p className="pp-lead" style={{ marginBottom: 28 }} {...(waiting ? tx("Nothing is published before the maintainer reads it. Keep the link below to see the decision.") : { children: `“${p.title}”` })} />
       {p.note && <p className="callout"><b {...tx("Note from the maintainer:")} /> {p.note}</p>}
       <div className="pp-tiles">
         <div className="pp-tile"><small {...tx("Reference")} /><b style={{ fontFamily: "var(--mono)" }}>{p.ref}</b></div>

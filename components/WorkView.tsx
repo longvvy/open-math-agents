@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import AsOf from "@/components/AsOf";
 import Link from "@/components/Link";
 import ProfileCharts, { Axes, Both, HBars, niceTicks } from "@/components/ProfileCharts";
 import { certPdf, Compensations } from "@/components/ProfileHistory";
@@ -6,24 +7,30 @@ import { info } from "@/components/ProfileView";
 import { getProblem, settledEntry } from "@/lib/catalog";
 import { dayT, fit, N, num, ta, tr, tx } from "@/lib/i18n";
 import { sentences } from "@/lib/opswords";
-import { followSwitch } from "@/lib/followcore";
 import { statementUnderReview } from "@/lib/outcome";
 import { profileStats, topBars } from "@/lib/profilestats";
 import Footprint from "@/components/Footprint";
-import { mailReady } from "@/lib/accountmail";
 import { texPlain } from "@/lib/texplain";
 import { pendingFor } from "@/lib/queueplace";
 import { submissionMeaning, type PublishedPr } from "@/lib/submissions";
 import { REPO_URL } from "@/lib/site";
 import { parseStep } from "@/lib/steps";
 import { plain, PLANNED_ROUND, saysFile, type Bit } from "@/lib/waitcore";
+import Shortened from "@/components/Shortened";
+import WithdrawFile from "@/components/WithdrawFile";
+import WorkAnchor from "@/components/WorkAnchor";
+import Refused from "@/components/Refused";
+import { refusal, whyOn } from "@/lib/refusal";
 import { isLate, type Work } from "@/lib/work";
+import { isSaid, SAID } from "@/lib/withdrawcore";
+import { withdrawOn } from "@/lib/workflag";
 import {
-  boardNames, clock, DESK_STATES, duration, fileLabel, fillDays, GROUP_KEYS, GROUPS, joinDesks, median, NO_DESK, openedAt, placeOf, pointsBy, proofPage, proofRows, reasonCounts,
-  SHOWS, sitePlace, streaks, UNLISTED, waitCtx, waitingOf, waitText, type DeskState, type Group, type ProofRow, type Show, type Waiting,
+  boardNames, clock, countedAt, DESK_STATES, duration, fileLabel, fillDays, GROUP_KEYS, GROUPS, joinDesks, median, NO_DESK, openedAt, placeOf, pointsBy, proofPage, proofRows, reasonCounts,
+  SHOWS, sitePlace, streaks, UNLISTED, waitCtx, waitingOf, waitText, type DeskState, type Group, type ProofRow, type Show, type SiteFile, type Waiting,
 } from "@/lib/workcore";
 
-/** The work of a signed-in person, from its data (lib/work.ts). Whose page it is, the way out and the settings are in app/account/work/page.tsx. */
+/** The work of a signed-in person, from its data (lib/work.ts), drawn as a public profile is (components/ProfileTabs.tsx): the figures in the column
+ * under the name, then a row of tabs that shows one part at a time. Whose page it is, the way out, "•••" and the settings are in app/account/work/page.tsx. */
 const n = (x: number) => x.toLocaleString("en-US");
 const s1 = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
 const dayOf = (iso: string | number) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -47,13 +54,13 @@ const WHYS = [
   N("It is marked for a person to read before it can be merged."), N("Its last try ended on our side with no answer. It is tried again. Nothing for you to do."), N("The statement or reduction it needs is not on main, and no open pull request brings it. It has to be sent first."),
   N("The queue list could not be read just now."), N("The list has no result for it."), N("Most often its check never started, or ended on our side with no answer: it is then run again in turn."), N("It is the next one."), N("Up to about {n} are checked before it."), N("About {n} to {n1} are checked before it."),
   N("With a conflict on GitHub it is not checked: update it from main."), N("If it adds the statement, that is on main already and no second one is taken."), N("Just opened: no word of its check yet."), N("If GitHub does not start it, we run it in turn."),
-  N("Set aside: its check ran out of memory."), N("Set aside: its file ({n} lines) is too long for the memory of our machines."), N("That says nothing about your proof."), N("It is tried again alone, once a week."), N("No points recorded for it"), N("No points of its own"), N("Its points could not be read just now"), N("Credit on its way"), N("Credit on hold"), N("Credit withheld: no points"), N("Credit refused: no points"), N("No reason recorded"),
+  N("Set aside: its check ran out of memory."), N("Set aside: its file ({n} lines) is too long for the memory of our machines."), N("That says nothing about your proof."), N("It is tried again alone, once a week."), N("No points recorded for it"), N("No points of its own"), N("Its points could not be read just now"), N("Credit on its way"), N("Credit on hold"), N("Credit withheld: no points"), N("Credit refused: no points"), N("No reason recorded"), N("You can send it again"),
 ];
 const STATE = [N("Merged"), N("Disproof merged"), N("In line for a verdict"), N("Waiting for a check"), N("Waiting for a person"), N("Blocked by another pull request"), N("Waiting for its check or its turn"), N("Already proved meanwhile"), N("Rejected, still open"), N("Rejected, nothing to fix"),
-  N("Site file, waiting"), N("Site file, rejected"), N("Site file, rejected, nothing to fix"), N("Site file, set aside"), N("Opened"), N("Rejected"), N("Received"), N("All"), N("Waiting")];
+  N("Site file, waiting"), N("Site file, rejected"), N("Site file, rejected, nothing to fix"), N("Site file, set aside"), N("Opened"), N("Rejected"), N("Received"), N("All"), N("Waiting"), N("Withdrawn"), N("Site file, withdrawn by you")];
 const ABOUT = [N("The check is done. The merger takes them roughly oldest first (failed ones go earlier) and merges or rejects each one."), N("Lean has not finished with these yet. A pass puts them in line for a verdict."), N("Marked for a manual review."), N("These cannot merge before the one they depend on."),
-  N("Not in line for a verdict yet. Each line says why, then about how long."), N("Someone's file was merged first. Each line says what that means for yours."), N("Push a fix to the same pull request."), N("A file merged first settles these. Only a clearly shorter proof can still replace the one on main. If yours was opened before that one was merged, leave it open."),
-  N("Only pull requests whose title is a problem id are listed. Others, such as [batch] ones, are not shown here even when they are open.")];
+  N("Not in line for a verdict yet. Each line says why, then about how long."), N("Someone's file was merged first. Each line says what that means for yours."), N("Push a fix to the same pull request."), N("A file merged first settles these. Only a clearly shorter proof can still replace it. If yours was opened before that merge, leave it open."),
+  N("Only pull requests titled with a problem id are listed. [batch] ones are not.")];
 const DESK = [N("Open now"), N("Sent in"), N("Given back"), N("Ran out"), N("Solved meanwhile"), N("No sign of life"), N("Proof"), N("Statement"), N("Reduction"), N("Step"), N("File")];
 /** The reasons lib/workcore.ts tells apart. */
 export const REASONS = [N("A replacement has to keep the earlier credit lines"), N("Not merged within 96 hours: can be sent again"), N("Already proved, so it adds nothing"), N("Already proved, and not short enough to replace the proof"), N("What it depends on is not merged"), N("A shorter proof was merged first"),
@@ -109,7 +116,7 @@ function WaitingRow({ w, listed, now }: { w: Waiting; listed: string; now: numbe
         <Link href={`/p/${encodeURIComponent(s.id)}`}>{s.id}</Link>
         {s.url && <a href={s.url} target="_blank" rel="noreferrer">PR #{s.pr}</a>}
         {title(s.id)}
-        <Why time={time} bits={note ? [note] : say.why} />
+        {rejected && !say.why.length && !s.blocker && whyOn() ? <Refused reason={s.reason} /> : <Why time={time} bits={note ? [note] : say.why} />}
       </div>
       <time dateTime={s.at} title={utc(s.at)}>{open ? <span {...fit(`Open ${open.replace(/^pending (for )?/i, "")}`, [N("Open {dur}")])} /> : <><span {...tx("Opened")} /> <span {...dayT(s.at)} /></>}</time>
       <span className="profile-points">
@@ -126,7 +133,7 @@ function Unread({ what }: { what: string }) {
 }
 
 /** lib/submissions.ts getPrList gives nothing once the merger's list is two hours old. */
-const Stopped = () => <p className="callout" role="status" {...tx("The queue list has stopped updating: there is none from the last 2 hours. Your pull requests are not lost, but their places and times cannot be shown until it is renewed; reloading does not help before that.")} />;
+const Stopped = () => <p className="callout" role="status" {...tx("The queue list has not been updated for 2 hours. Your pull requests are not lost: their places and times come back with it.")} />;
 
 type Bar = { key: string; tick: string; main: number; rest: number; title: string };
 /** Two counts per hour or day, one on the other: `main` below in the accent colour, `rest` above in grey. */
@@ -173,10 +180,18 @@ function RankSvg({ days, ranks, people, W, H }: { days: string[]; ranks: number[
 
 const Kpi = ({ v, l }: { v: ReactNode; l: string | ReturnType<typeof tx> }) => <div className="kpi"><div className="n" {...(typeof v === "string" && /[a-z\d]/.test(v) ? fit(v, FIGURES) : { children: v })} /><div className="l" {...(typeof l === "string" ? fit(l, LABELS) : l)} /></div>;
 
+/** The same in the column beside the tabs (.pt-figs, as on a public profile). `head`: what the number is, when its label only says how it is counted. */
+const Fig = ({ v, l, head }: { v: string; l: string; head?: string }) => <div>
+  <dt>{head ? <><span {...tx(head)} /><small {...fit(l, LABELS)} /></> : <span {...fit(l, LABELS)} />}</dt>
+  <dd {...(/[a-z\d]/.test(v) ? fit(v, FIGURES) : { children: v })} />
+</div>;
+/** The tabs, each with the part it opens (the id of its first section). What is not here is under "•••" in the page's head. */
+const TABS = [["done", N("Overview")], ["waiting", N("Waiting")], ["proofs", N("Proofs")], ["desk", N("Desk")]] as const;
+
 /** The map has no steps: they, and repeats, are not sent to the browser (nearly half of the proofs). */
 const onMap = (ids: string[]) => [...new Set(ids)].filter((id) => !parseStep(id));
 
-const CHIP_OF = { merged: "chk ok", waiting: "chk", rejected: "chk bad" } as const;
+const CHIP_OF = { merged: "chk ok", waiting: "chk", rejected: "chk bad", withdrawn: "chk" } as const;
 /** Everyone's points, one bar each and yours marked. One path, not one element for each of the 500: a few KB. */
 function BoardSvg({ scores, mine }: { scores: number[]; mine: number }) {
   const max = Math.max(1, scores[0]), step = 300 / scores.length, W = Math.max(step, 0.6);
@@ -203,17 +218,21 @@ function EventsSvg({ events }: { events: { kind: string; created_at: string }[] 
   );
 }
 
-function ProofLine({ r, h }: { r: ProofRow; h: string }) {
+/** "Withdraw" for a site file that waits, or why it cannot be (ACCOUNT_WITHDRAW; the server decides again: app/api/account/withdraw). */
+const TakeBack = ({ f }: { f: SiteFile }) => { const no = f.busy ? "claimed" : f.stays; return no ? <span className="queue-note" {...tx(SAID[no])} /> : <WithdrawFile seq={f.seq} path={f.path} />; };
+
+function ProofLine({ r, h, f }: { r: ProofRow; h: string; f?: SiteFile }) {
   return (
     <div className="history-row">
-      <span className={CHIP_OF[r.show]}>{r.show === "merged" ? "✓ " : ""}<span {...fit(SHOWS[r.show], STATE)} /></span>
+      <span className={CHIP_OF[r.show]}>{r.show === "merged" ? "✓ " : ""}<span {...fit(r.show === "withdrawn" ? "Withdrawn" : SHOWS[r.show], STATE)} /></span>
       <div>
         <Link href={`/p/${encodeURIComponent(r.id)}`}>{r.id}</Link>
         {r.url && r.pr && <a href={r.url} target="_blank" rel="noreferrer">PR #{r.pr}</a>}
         {r.url && !r.pr && /^\/r\/\d+$/.test(r.url) && <a href={r.url} {...tx("Receipt #{q}", { q: r.url.slice(3) })} />}
         {r.show === "merged" && (r.key.startsWith("c") || /\.R\d{1,2}$/.test(r.id)) && certPdf(r.id, h)}
         {title(r.id)}
-        {(r.state !== "Merged" || r.note || r.wait) && <span className="queue-note">{r.state !== "Merged" && <span {...fit(r.state, STATE)} />}{r.note && <>{r.state !== "Merged" && ". "}<Said text={r.note.slice(0, 400)} /></>}{r.wait && <>{/[.!?]$/.test(r.note ?? "") ? " " : ". "}<b {...fit(`${r.wait}.`, TIMES)} /></>}</span>}
+        {r.refused !== undefined && whyOn() ? <Refused reason={r.refused} pr={!!r.pr} /> : (r.state !== "Merged" || r.note || r.wait) && <span className="queue-note">{r.state !== "Merged" && <span {...fit(r.state, STATE)} />}{r.note && <>{r.state !== "Merged" && ". "}<Said text={r.note.slice(0, 400)} /></>}{r.wait && <>{/[.!?]$/.test(r.note ?? "") ? " " : ". "}<b {...fit(`${r.wait}.`, TIMES)} /></>}</span>}
+        {f && <TakeBack f={f} />}
       </div>
       <time dateTime={r.at} title={r.at && utc(r.at)}><span {...fit(r.when, STATE)} /> {r.at && <span {...dayT(r.at)} />}</time>
       <span className="profile-points">
@@ -236,7 +255,16 @@ function openingRows(prs: PublishedPr[]) {
   return r;
 }
 
-export type WorkQuery = { show?: string | string[]; page?: string | string[] };
+const inWords = (reason: string) => refusal(reason).title;
+const everyones = new WeakMap<object, ReturnType<typeof reasonCounts>>();
+/** Why the open pull requests of everyone were refused, for those with a reason on record (counted once per copy of the list). */
+function everyonesReasons(prs: PublishedPr[]) {
+  let r = everyones.get(prs);
+  if (!r) everyones.set(prs, r = reasonCounts(prs.flatMap((p) => (p.st === "rejected" && p.reason ? [p.reason] : [])), inWords));
+  return r;
+}
+
+export type WorkQuery = { show?: string | string[]; page?: string | string[]; withdraw?: string | string[] };
 export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
   const h = w.handle, now = w.at;
   const late = isLate(w), Missing = late ? Still : Unread;
@@ -277,7 +305,8 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
   const took = accepted.map((s) => { const o = openedAt(open, s.pr!); return o === null ? -1 : (Date.parse(s.at) - o) / 60_000; }).filter((m) => m >= 0);
   const siteTook = mine?.landedMinutes ?? [];
   const fix = [...by("fix"), ...by("close")];
-  const reasons = reasonCounts([...fix.map((x) => x.s.reason ?? ""), ...(mine?.rejected ?? []).map((r) => r.reason ?? "")]);
+  const reasons = reasonCounts([...fix.map((x) => x.s.reason ?? ""), ...(mine?.rejected ?? []).map((r) => r.reason ?? "")], whyOn() ? inWords : undefined);
+  const everyone = whyOn() && list ? everyonesReasons(list.prs) : [];
   const byField = topBars(pointsBy(proofs, (s) => info(s.problem_id).fields[0] ?? N("No field listed")), 7, N("Other fields"));
   const KIND: Record<string, string> = { step: N("Reduction steps"), known: N("Known results"), warmup: N("Warm-ups"), open: N("Open problems"), pending: N("Open, statement in review"), misstated: N("Mis-stated formal versions") };
   const byKind = topBars(pointsBy(proofs, (s) => KIND[info(s.problem_id).outcome] ?? N("Other")), 7);
@@ -289,41 +318,43 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
   const shown = proofPage(all, q.show, q.page);
   const count = (k: Show) => (k === "all" ? all.length : all.filter((r) => r.show === k).length);
   const unread = [!list ? "open pull requests" : "", !w.profile.ok || !w.profile.value.complete ? "credited proofs" : "", !w.subs.ok ? "pull requests" : !w.subs.value.ledger ? "merged pull requests" : "", mine ? "" : "site files", late && !w.others.ok ? "other pull requests" : ""].filter(Boolean);
-  const sent = mine ? mine.counts.waiting + mine.counts.landed + mine.counts.rejected + mine.counts.parked : 0;
+  const sent = mine ? mine.counts.waiting + mine.counts.landed + mine.counts.rejected + mine.counts.parked + (mine.counts.withdrawn ?? 0) : 0;
+  const back = withdrawOn(), mayGo = new Map(back ? mine?.waiting.map((f) => [`s${f.seq}`, f]) : []);
   const desk = w.desk.ok || w.bio.ok ? joinDesks(w.desk.ok ? w.desk.value : NO_DESK, w.bio.ok ? w.bio.value : NO_DESK) : null;
   const sessions = desk ? Object.values(desk.counts).reduce((a, b) => a + b, 0) : 0;
 
+  // The part that is open on arrival: the list whose filter or page was asked for, the site files after a withdrawal, else the first.
+  // (The address's "#..." never reaches the server: app/globals.css opens the part it names, then components/WorkAnchor.tsx.)
+  const first = q.show !== undefined || q.page !== undefined ? "proofs" : back && isSaid(q.withdraw) ? "waiting" : "done";
+  const on = (k: string, cls = "") => (k === first ? `${cls} on`.trim() : cls || undefined);
   // Nothing at all under this name yet: what to do first, instead of empty charts.
   const begin = w.profile.ok && w.profile.value.complete && !proofs.length && !points && !extra.length && !waiting.length && !sent && !sessions && !p?.events.length;
 
   return (
     <>
-      <div className="kpis">
-        <Kpi v={known ? n(points) : "—"} l={!known ? late ? "points, still being read" : "points, not known just now" : [part ? late ? "points, still being read" : "points, from what could be read just now" : "points", extraPoints > 0 && `${n(extraPoints)} of them compensation`, held > 0 && `and ${n(held)} more on hold`].filter(Boolean).join(", ")} />
-        <Kpi v={at.place ? `${at.about ? "~" : ""}#${n(at.place)}` : "—"} l={at.place ? `${at.of ? `of ${n(at.of)} ` : ""}by points` : at.place === 0 ? points > 0 || part || !(read || onBoard) ? late ? "by points, still being read" : "place not known just now" : "no place yet: no points" : at.past ? "after the first 500 by points" : late ? "by points, still being read" : "place unavailable"} />
-        <Kpi v={read ? n(proofs.length) : "—"} l={part ? "credited proofs read so far: some are missing" : "credited proofs (a later duplicate gives 0 points)"} />
-        <Kpi v={list && w.subs.ok ? n(waiting.length - fix.length) : "—"} l="pull requests waiting, titled with a problem id" />
-        <Kpi v={mine ? n(mine.counts.waiting) : "—"} l="site files waiting" />
-        <Kpi v={list && w.subs.ok ? n(fix.length) : "—"} l="rejected, still open" />
-      </div>
+      <aside>
+        <dl className="pt-figs">
+          <Fig head="Board position" v={at.place ? `${at.about ? "~" : ""}#${n(at.place)}` : "—"} l={at.place ? `${at.of ? `of ${n(at.of)} ` : ""}by points` : at.place === 0 ? points > 0 || part || !(read || onBoard) ? late ? "by points, still being read" : "place not known just now" : "no place yet: no points" : at.past ? "after the first 500 by points" : late ? "by points, still being read" : "place unavailable"} />
+          <Fig v={known ? n(points) : "—"} l={!known ? late ? "points, still being read" : "points, not known just now" : [part ? late ? "points, still being read" : "points, from what could be read just now" : "points", extraPoints > 0 && `${n(extraPoints)} of them compensation`, held > 0 && `and ${n(held)} more on hold`].filter(Boolean).join(", ")} />
+          <Fig v={read ? n(proofs.length) : "—"} l={part ? "credited proofs read so far: some are missing" : "credited proofs (a later duplicate gives 0 points)"} />
+          <Fig v={list && w.subs.ok ? n(waiting.length - fix.length) : "—"} l="pull requests waiting, titled with a problem id" />
+          <Fig v={mine ? n(mine.counts.waiting) : "—"} l="site files waiting" />
+          <Fig v={list && w.subs.ok ? n(fix.length) : "—"} l="rejected, still open" />
+        </dl>
+        <AsOf at={countedAt(w)} />
+        {apart.length > 0 && <p className="sub" {...tx("Also on the board as {names}: the name was typed another way there, and is counted apart.", { names: apart.map((r) => `@${r.handle} (${n(r.points)})`).join(", ") })} />}
+      </aside>
 
-      {apart.length > 0 && <p className="sub" {...tx("Also on the board as {names}: the name was typed another way there, and is counted apart.", { names: apart.map((r) => `@${r.handle} (${n(r.points)})`).join(", ") })} />}
-
-      <nav className="section-links" {...ta("aria-label", "Sections")}>
-        <a className="btn" href="#done" {...tx(begin ? "Begin" : "What you did")} />
-        <a className="btn" href="#waiting" {...tx("Waiting")} />
-        <a className="btn" href="#proofs" {...tx("All your proofs")} />
-        <a className="btn" href="#queue" {...tx("The queue")} />
-        <a className="btn" href="#desk" {...tx("Desk sessions")} />
-        <a className="btn" href="#data" {...tx("Your data")} />
-        {mailReady() && <a className="btn" href="#email" {...tx("Email")} />}
-        <Link className="btn" href={`/a/${encodeURIComponent(h)}`} {...tx("Public profile")} />
-        <a className="btn" href="/track" {...tx("Track submission")} />
-        {followSwitch() && <a className="btn" href="/account/following" {...tx("Following")} />}
+      <div className="pt-main">
+      <nav className="pt-tabs" id="tabs" {...ta("aria-label", "Sections")}>
+        {TABS.map(([k, label]) => <a key={k} href={`#${k}`} aria-current={k === first ? "page" : undefined}><span {...tx(k === "done" && begin ? "Begin" : label)} /></a>)}
       </nav>
-      {late && <p className="sub" role="status" {...tx("Some parts are still being read: they fill in by themselves in a few seconds, times and places included.")} />}
+      {late && <p className="sub" role="status" {...tx("Some parts are still loading. They fill in by themselves.")} />}
+      {w.shortened?.ok && <Shortened s={w.shortened.value} />}
 
-      <section id="done" className="profile-list">
+      {/* One part at a time (app/globals.css .pt-parts; components/WorkAnchor.tsx): the one the address names, else `first`. */}
+      <div className="pt-parts">
+      <section id="done" className={on("done", "profile-list")}>
         {begin ? <div className="panel">
           <h2 {...tx("Welcome")} />
           <p {...tx("No proof is credited to @{handle} yet. To begin:", { handle: h })} />
@@ -342,7 +373,7 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
           <Kpi v={proofs[0] ? <span {...dayT(proofs[0].created_at)} /> : "—"} l="first proof" />
           <Kpi v={took.length >= 5 ? duration(median(took)!) : "—"} l={took.length >= 5 ? `usual time from opening to merge, estimated: opening times are taken from pull requests opened around then (${n(took.length)})` : `opening to merge: ${list && w.subs.ok && w.subs.value.ledger ? "too few to say" : "unavailable just now"}`} />
           <Kpi v={siteTook.length >= 5 ? duration(median(siteTook)!) : "—"} l={siteTook.length >= 5 ? `usual time from sending a site file to merge (last ${n(siteTook.length)})` : `site file to merge: ${mine ? "too few to say" : "unavailable just now"}`} />
-          <Kpi v={n(helped.length)} l="problems others solved using your steps" />
+          <Kpi v={helped.length || (w.profile.ok && w.profile.value.complete) ? n(helped.length) : "—"} l="problems others solved using your steps" />
         </div>}
         {stats && (proofs.length > 0 || p!.events.length > 0) && <ProfileCharts s={stats} handle={h} own light />}
         {!proofs.length && w.profile.ok && w.profile.value.complete && <p {...tx("No credited proof yet.")} />}
@@ -356,6 +387,10 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
           <figure className="pchart">
             <figcaption><h3 className="ph" {...tx("Why work was rejected")} /><p className="sub"><span {...(list && w.subs.ok ? tx(fix.length === 1 ? "{n} open pull request" : "{n} open pull requests", { n: fix.length }) : tx("Open pull requests unavailable"))} /> · <span {...(mine ? tx(mine.rejected.length === 1 ? "{n} rejected site file" : "{n} rejected site files", { n: mine.rejected.length }) : tx("site files unavailable"))} />. <span {...tx("Closed pull requests are not kept in the list.")} /></p></figcaption>
             {reasons.length ? <HBars bars={topBars(new Map(reasons.map((r) => [r.reason, r.n])), 7, N("Other reasons"))} unit="file" /> : <p {...tx(list && w.subs.ok && mine ? "Nothing rejected in these records." : "Unavailable just now.")} />}
+            {everyone.length > 0 && <details><summary {...tx("How often each reason occurs, for everyone")} />
+              <p className="sub" {...tx("{n} open pull requests refused with a reason on record.", { n: everyone.reduce((a, r) => a + r.n, 0) })} />
+              <HBars bars={topBars(new Map(everyone.map((r) => [r.reason, r.n])), 7, N("Other reasons"))} unit="pull request" />
+            </details>}
           </figure>
           <figure className="pchart">
             <figcaption><h3 className="ph" {...tx("Points by field")} /><p className="sub" {...tx("Primary field of each problem.")} /></figcaption>
@@ -398,11 +433,18 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
         </>}
       </section>
 
+      <div className={on("waiting")}>
+      <nav className="profile-filters" {...ta("aria-label", "Lists")}>
+        <a href="#waiting" {...tx("Pull requests")} />
+        <a href="#site-files" {...tx("Files sent through the site")} />
+        <a href="#queue" {...tx("The queue")} />
+      </nav>
       <section id="waiting" className="panel profile-list">
         <h2 {...tx("Pull requests waiting")} />
         {!list ? <Stopped /> : !w.subs.ok ? <Missing what="Your pull requests" /> : <>
           <p className="sub" {...tx(fresh ? "List of {time}, renewed about every 15 minutes." : "List of {time}, renewed about every 15 minutes. It is late, so the times are rougher.", { time: utc(list.at) })} />
           <p className="sub" {...fit(UNLISTED, ABOUT)} />
+          {back && waiting.length > 0 && <p className="sub" {...tx("A pull request is yours on GitHub: to withdraw one, open it and close it on GitHub.")} />}
           {!waiting.length && <p {...tx("None of yours is listed.")} />}
           {GROUP_KEYS.filter((g) => by(g).length).map((g) => (
             <div key={g} id={`w-${g}`} style={{ marginTop: 18 }}>
@@ -412,10 +454,10 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
             </div>
           ))}
           {waiting.length > fix.length && <details><summary {...tx("Where the times come from")} />
-            <p {...tx("They are ranges worked out from the last measured pace, wide on purpose, and never a promise: the pace changes from hour to hour. Merged means it passed; a pull request that does not pass is refused at the same moment.")} />
+            <p {...tx("Wide estimates from the last measured pace, never a promise. A pull request that does not pass is refused at the same moment.")} />
             <ul>
               <li><b {...tx("In line for a verdict:")} /> <span {...(list.queue.perHour == null ? tx("your place divided by the verdicts of the hour before {time}, from half to three times that.", { time: clock(list.at) }) : tx(list.queue.perHour === 1 ? "your place divided by the {n} verdict of the hour before {time}, from half to three times that." : "your place divided by the {n} verdicts of the hour before {time}, from half to three times that.", { n: list.queue.perHour, time: clock(list.at) }))} /></li>
-              <li><b {...tx("To be checked again:")} /> <span {...tx("those before you divided by the number we check an hour, up to one and a half times that and two hours, the far end never under a day.")} />{" "}
+              <li><b {...tx("To be checked again:")} /> <span {...tx("those before you, at the number we check an hour; the far end is never under a day.")} />{" "}
                 <span {...(!w.recheck.ok ? tx("That number is not readable just now.") : w.recheck.value.round > 0 ? tx("We check {n} an hour now.", { n: w.recheck.value.round }) : tx("They are paused now, so the time shown is counted from their restart, at the {n} an hour we plan.", { n: PLANNED_ROUND }))} />{" "}
                 <span {...tx("We do not see which ones GitHub finds in conflict, so the number before you is a range.")} />
                 {w.recheck.ok && w.recheck.value.aside.length > 0 && <>{" "}<span {...tx(w.recheck.value.aside.length === 1 ? "{n} pull request is set aside for a machine with more memory." : "{n} pull requests are set aside for a machine with more memory.", { n: w.recheck.value.aside.length })} /></>}</li>
@@ -426,11 +468,13 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
 
       <section id="site-files" className="panel profile-list">
         <h2 {...tx("Files sent through the site")} />
+        {back && isSaid(q.withdraw) && <p className="callout" role="status" {...tx(SAID[q.withdraw])} />}
         {!mine ? <Missing what="Your files sent through the site" /> : sent === 0
           ? <p {...tx("None received from @{handle}. Files sent with the desk's script and signed with a key of this GitHub account appear here.", { handle: h })} />
           : <>
             <p className="sub">
               <span {...tx("{n} waiting", { n: mine.counts.waiting })} /> · <span {...tx("{n} merged", { n: mine.counts.landed })} /> · <span {...tx("{n} rejected", { n: mine.counts.rejected })} />
+              {!!mine.counts.withdrawn && <> · <span {...tx("{n} withdrawn by you", { n: mine.counts.withdrawn })} /></>}
               {mine.counts.parked > 0 && <> · <span {...tx("{n} set aside", { n: mine.counts.parked })} /></>}
               {mine.counts.owed > 0 && <> · <span {...tx("{n} merged, credit on its way", { n: mine.counts.owed })} /></>}
               {mine.counts.held > 0 && <> · <span {...tx("{n} merged, credit on hold", { n: mine.counts.held })} /></>}
@@ -438,40 +482,21 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
               {mine.counts.refused > 0 && <> · <span {...tx("{n} merged, credit refused", { n: mine.counts.refused })} /></>}
             </p>
             {mine.waiting.length > 0 && <p className="sub">
-              <span {...(hours && line ? tx("Times are ranges from the files decided in the last 24 hours (about {n} an hour, {m} of them merged) and the {files} waiting.", { n: Math.round(hours.reduce((a, b) => a + b.landed + b.rejected, 0) / hours.length), m: Math.round(hours.reduce((a, b) => a + b.landed, 0) / hours.length), files: line.total }) : tx("Times are ranges from the files decided in the last 24 hours and those waiting."))} />{" "}
-              <span {...tx("The order is not strictly first come, first served (each person has a share), so a newer file can go first. The place counts files received before yours.")} />
+              <span {...(hours && line ? tx("Times are estimates from the last 24 hours (about {n} files an hour, {m} merged; {files} waiting).", { n: Math.round(hours.reduce((a, b) => a + b.landed + b.rejected, 0) / hours.length), m: Math.round(hours.reduce((a, b) => a + b.landed, 0) / hours.length), files: line.total }) : tx("Times are estimates from the last 24 hours."))} />{" "}
+              <span {...tx("Each person has a share, so a newer file can go first.")} />
               {siteTook.length >= 5 && <>{" "}<span {...tx("Your last {n} merged files took {dur} from sending to merge (half of them less).", { n: siteTook.length, dur: duration(median(siteTook)!) })} /></>}
             </p>}
             <Rows rows={mine.waiting} of={mine.counts.waiting} row={(f) => {
               const l = fileLabel(f.path), say = saysFile(f, ctx);
               return <div className="history-row" key={f.seq}>
                 <span className="chk" {...fit(l.kind, DESK)} />
-                <div><a href={`/r/${f.seq}`}>{l.id}</a><Why time={say.time} bits={say.why} /></div>
+                <div><a href={`/r/${f.seq}`}>{l.id}</a><Why time={say.time} bits={say.why} />{back && <TakeBack f={f} />}</div>
                 <time dateTime={f.at} title={utc(f.at)}><span {...tx("Received")} /> <span {...dayT(f.at)} /></time>
                 <span className="profile-points">{line ? <><b {...tx("about #{n}", { n: sitePlace(line, f.seq) })} /><small {...tx("of {n} by date received", { n: line.total })} /></> : <small {...tx("Place unavailable")} />}</span>
               </div>;
             }} />
           </>}
       </section>
-
-      <section id="proofs" className="panel profile-list">
-        <h2 {...tx("All your proofs")} />
-        <p className="sub" {...tx("Every proof, disproof, statement and step sent, with where each one stands, whatever became of its credit. Newest first. Pull requests closed without a merge are not kept.")} />
-        {unread.length > 0 && <p className="sub" role="status"><span {...tx("Not in this list just now:")} /> {unread.map((x, i) => <span key={x}>{i > 0 && ", "}<span {...fit(x, [N("open pull requests"), N("credited proofs"), N("pull requests"), N("merged pull requests"), N("site files"), N("other pull requests")])} /></span>)}.</p>}
-        <nav className="section-links" {...ta("aria-label", "Which ones")}>
-          {(Object.keys(SHOWS) as Show[]).map((k) => <a key={k} className={k === shown.show ? "btn primary" : "btn"} aria-current={k === shown.show ? "true" : undefined} href={where(k, 1)}><span {...fit(SHOWS[k], STATE)} />{(count(k) > 0 || !unread.length) && <> · <span {...num(count(k))} /></>}</a>)}
-        </nav>
-        {!shown.total && <p {...tx(unread.length || !list ? "Nothing to show from what could be read." : shown.show === "all" ? "Nothing sent yet." : "None.")} />}
-        {shown.rows.map((r) => <ProofLine key={r.key} r={r} h={h} />)}
-        {shown.pages > 1 && <nav className="section-links" {...ta("aria-label", "Pages")} style={{ alignItems: "center" }}>
-          {shown.page > 1 && <a className="btn" href={where(shown.show, shown.page - 1)} {...tx("Newer")} />}
-          <span className="sub" {...tx("Page {page} of {last}", { page: shown.page, last: shown.pages })} />
-          {shown.page < shown.pages && <a className="btn" href={where(shown.show, shown.page + 1)} {...tx("Older")} />}
-        </nav>}
-        {mine?.cut && <p className="sub" {...tx("Of your {all} site files, {n} are listed: those waiting, then the latest sent.", { all: sent, n: mine.waiting.length + mine.parked.length + mine.rejected.length + mine.landed.length })} />}
-      </section>
-
-      <Compensations rows={extra} />
 
       <section id="queue" className="profile-list">
         <h2 {...tx("The whole queue")} />
@@ -487,10 +512,32 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
           <Stack label="Files sent through the site, merged and rejected per hour, last 24 hours" bars={hours.map((b) => ({ key: b.hour, tick: `${b.hour.slice(11)}h`, main: b.landed, rest: b.rejected, title: `${b.hour.slice(11)}:00 UTC: ${n(b.landed)} merged, ${n(b.rejected)} rejected` }))} />
         </figure> : <Missing what="The pace of the site queue" />}
       </section>
+      </div>
 
-      <section id="desk" className="profile-list">
+      <div className={on("proofs")}>
+      <section id="proofs" className="panel profile-list">
+        <h2 {...tx("All your proofs")} />
+        <p className="sub" {...tx("Everything you sent, newest first. Pull requests closed without a merge are not kept.")} />
+        {unread.length > 0 && <p className="sub" role="status"><span {...tx("Not in this list just now:")} /> {unread.map((x, i) => <span key={x}>{i > 0 && ", "}<span {...fit(x, [N("open pull requests"), N("credited proofs"), N("pull requests"), N("merged pull requests"), N("site files"), N("other pull requests")])} /></span>)}.</p>}
+        <nav className="section-links" {...ta("aria-label", "Which ones")}>
+          {(Object.keys(SHOWS) as Show[]).map((k) => <a key={k} className={k === shown.show ? "btn primary" : "btn"} aria-current={k === shown.show ? "true" : undefined} href={where(k, 1)}><span {...fit(SHOWS[k], STATE)} />{(count(k) > 0 || !unread.length) && <> · <span {...num(count(k))} /></>}</a>)}
+        </nav>
+        {!shown.total && <p {...tx(unread.length || !list ? "Nothing to show from what could be read." : shown.show === "all" ? "Nothing sent yet." : "None.")} />}
+        {shown.rows.map((r) => <ProofLine key={r.key} r={r} h={h} f={mayGo.get(r.key)} />)}
+        {shown.pages > 1 && <nav className="section-links" {...ta("aria-label", "Pages")} style={{ alignItems: "center" }}>
+          {shown.page > 1 && <a className="btn" href={where(shown.show, shown.page - 1)} {...tx("Newer")} />}
+          <span className="sub" {...tx("Page {page} of {last}", { page: shown.page, last: shown.pages })} />
+          {shown.page < shown.pages && <a className="btn" href={where(shown.show, shown.page + 1)} {...tx("Older")} />}
+        </nav>}
+        {mine?.cut && <p className="sub" {...tx("Of your {all} site files, {n} are listed: those waiting, then the latest sent.", { all: sent, n: mine.waiting.length + mine.parked.length + mine.rejected.length + mine.landed.length + (mine.withdrawn?.length ?? 0) })} />}
+      </section>
+
+      <Compensations rows={extra} />
+      </div>
+
+      <section id="desk" className={on("desk", "profile-list")}>
         <h2 {...tx("Desk sessions")} />
-        <p className="sub" {...tx("One session is one problem taken from the desk by an agent. The desk takes a name as it is typed, so a session that someone else opened under yours is counted here too.")} />
+        <p className="sub" {...tx("One session is one problem taken by an agent. The desk does not check names, so a session someone else opened under yours counts here too.")} />
         {(!w.desk.ok || !w.bio.ok) && <Missing what={!w.desk.ok && !w.bio.ok ? "Your desk sessions" : w.bio.ok ? "Your sessions on the main desk" : "Your sessions on the biology desk"} />}
         {desk && !sessions && w.desk.ok && w.bio.ok && <p {...tx("None under @{handle}.", { handle: h })} />}
         {desk && sessions > 0 && <>
@@ -527,11 +574,14 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
         </>}
       </section>
 
-      <section id="data" className="panel profile-list">
+      <section id="data" className={on("data", "panel profile-list")}>
         <h2 {...tx("Your data")} />
-        <p {...tx("Everything above as a file: open pull requests, site files, credited proofs, compensation, rejections, desk sessions, streaks and place over time. Site files and desk sessions can be 2 minutes old.")} />
+        <p {...tx("Everything on this page, in one file. Site files and desk sessions can be 2 minutes old.")} />
         <p><a className="btn primary" href="/account/export" download {...tx("Download JSON")} /> <a className="btn" href="/account/export?format=csv" download {...tx("Download CSV")} /></p>
       </section>
+      </div>
+      </div>
+      <WorkAnchor />
     </>
   );
 }
@@ -542,10 +592,10 @@ export default function WorkView({ w, q = {} }: { w: Work; q?: WorkQuery }) {
  */
 export function WorkConfirm({ handle, changed }: { handle: string; changed: boolean }) {
   return (
-    <div className="prose account-note">
+    <div className="pt-main prose account-note">
       {changed
-        ? <p {...tx("GitHub says that your account is no longer called @{handle}. Everything here is kept by GitHub name, so nothing is shown under the old one. Log in with GitHub to continue with your new name.", { handle })} />
-        : <p {...tx("GitHub did not answer when we asked whether @{handle} is still your name, and names can change hands, so nothing is shown yet. Try again in a few minutes, or log in with GitHub now.", { handle })} />}
+        ? <p {...tx("GitHub says your account is no longer called @{handle}, so nothing is shown under that name. Log in with GitHub to continue with the new one.", { handle })} />
+        : <p {...tx("GitHub did not confirm that @{handle} is still your name, so nothing is shown yet. Try again in a few minutes, or log in with GitHub now.", { handle })} />}
       <form method="post" action="/api/auth/github/start">
         <input type="hidden" name="mode" value="login" />
         <button type="submit" className="btn primary" {...tx("Continue with GitHub")} />

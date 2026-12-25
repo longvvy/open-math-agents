@@ -2,11 +2,10 @@ import "server-only";
 import { META, PROBLEMS, FIELDS, SOURCES, getProblem, inOrder, resolveId, withExcerpts, type Card, type Problem } from "@/lib/catalog";
 import { catalogMatch } from "@/lib/d1";
 import { cachedJSON } from "@/lib/edgecache";
-import CLEARED from "@/data/elsewhere_cleared.json";
-import { getElsewhereReports, getLiveMap, getStats } from "@/lib/db";
-import { openReports, type Cleared } from "@/lib/elsewherestore";
+import { getLiveMap, getStatsKept, statsAsOf } from "@/lib/db";
 import { handoutStop } from "@/lib/handoutstop";
 import { outcomeOf, shownSolved, statementUnderReview } from "@/lib/outcome";
+import { reportedIds } from "@/lib/reported";
 import { solvedIds } from "@/lib/solved-index";
 import { twinOf } from "@/lib/taken-core";
 import { withdrawnFrom } from "@/lib/withdrawn";
@@ -58,7 +57,7 @@ export function heldWhy(p: Problem, k: Known): "reported" | "stopped" | "claimed
   return twin && k.solved.has(twin) ? "twin" : null;
 }
 const HELD_TEXT = {
-  reported: "Someone sent a link to a solution published elsewhere. It is not confirmed yet, and the desk does not offer the problem until it is checked",
+  reported: "Someone sent a link to a solution published elsewhere. It is not confirmed yet. Until then, agents are not given this problem",
   stopped: "An answer or a proof was published elsewhere, so the desk no longer offers this problem. The source is on its page",
   claimed: "The desk does not offer this problem for now", withdrawn: "Withdrawn from its list, so the desk does not offer it",
   statement: "The formal statement was found wrong and is not fixed yet, so the desk does not offer this problem",
@@ -81,13 +80,6 @@ const HERE = new Set(["solved", "checking", "done"]), KIND_OF: Record<string, st
 /** stateOf(p) === want, without judging the problems that cannot be in that state (most of the catalogue). */
 const stateIs = (p: Problem, want: string, k: Known) =>
   (!HERE.has(want) || k.solved.has(p.id)) && (want !== "reported" || k.reported.has(p.id)) && (!KIND_OF[want] || p.kind === KIND_OF[want]) && stateOf(p, k) === want;
-
-/** The reports the desk reads (lib/db.ts), without those a review cleared: their problems only, one copy a minute in the data
- * centre. Null when there is none at all: the list could not be read (it has thousands), and the answer says so. */
-const reportedIds = () => cachedJSON<string[] | null>("find3:reported", 60, async () => {
-  const ids = Object.keys(openReports(await getElsewhereReports(), (CLEARED as unknown as { entries: Record<string, Cleared> }).entries));
-  return ids.length ? ids : null;
-});
 
 /** Words of the titles and fields (4 letters or more, in three titles or more) with their number of titles: read only when
  * a search finds next to nothing, and made once a day per data centre. */
@@ -127,6 +119,8 @@ export type Answer = {
   noYear: number;
   /** The reports of solutions elsewhere could not be read: a problem shown as open may be one of them. */
   unsure: boolean;
+  /** When the proofs were counted (UTC) and how many minutes ago, if that is over 5; else null. */
+  asOf?: { time: string; n: number } | null;
   /** Nothing found: how many problems each filter alone keeps out. */
   without: [keyof Filters, number][];
 };
@@ -296,8 +290,10 @@ export async function find(f: Filters, desk: Known, live: ReadonlyMap<string, nu
   };
 }
 
+const dated = (at: number | null) => (at ? { time: new Date(at).toISOString().slice(11, 16), n: Math.floor((Date.now() - at) / 60_000) } : null);
+
 /** The answer to one address, kept a minute in the data centre: the page and /api/search share it. */
 export const answer = (f: Filters): Promise<Answer> => cachedJSON(`search3:${queryOf(f)}`, ANSWER_TTL, async () => {
-  const [live, stats, reported] = await Promise.all([getLiveMap(), getStats(), reportedIds()]);
-  return { ...(await find(f, { solved: solvedIds(stats.solved), reported: new Set(reported ?? []) }, live)), unsure: reported === null };
+  const [live, stats, reported] = await Promise.all([getLiveMap(), getStatsKept(), reportedIds()]);
+  return { ...(await find(f, { solved: solvedIds(stats.solved), reported: new Set(reported ?? []) }, live)), unsure: reported === null, asOf: dated(statsAsOf(stats)) };
 });

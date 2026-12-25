@@ -1,3 +1,5 @@
+-- Credit: @GusEllerm
+-- Credit: @bigdegenenergy
 -- Credit: @longvvy
 import OMAReductions.R_Erdos145_erdos_145_R3_H2_R1
 

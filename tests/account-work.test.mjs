@@ -23,8 +23,8 @@ const STUBS = {
     export const getLeaderboard2 = async () => [];
     export const deskAside = async (fn, a) => { T.calls.push([fn, a]); down("desk"); return T.desk; };
     export const getProfileRead = async (h) => { T.calls.push(["profile", h]); down("profile"); return { ok: true, value: T.profile(h) }; };
-    export const getLeaderboardRead = async () => { down("board"); return { ok: true, value: T.board ?? [] }; };
-    export const getSolvedWhole = async () => { down("ranks"); return T.solved; };`,
+    export const solvedAsOf = (rows) => T.old?.get(rows) ?? null, getLeaderboardKeptRead = async () => { down("board"); return { ok: true, value: T.board ?? [] }; };
+    export const getSolvedWholeKept = async () => { down("ranks"); return T.solved; };`,
   "@/lib/submissions": `const T = globalThis.__work;
     export const getPrList = async () => T.down.has("list") ? null : T.list;
     export const submissionsOf = async (h) => { T.calls.push(["subs", h]); return { items: T.items, ledgerAvailable: true }; };`,
@@ -395,7 +395,7 @@ test("review, point 2: nobody is told to close, and an earlier filer is told to 
 });
 test("review, points 7 and 8: what is not listed is said, on the page and in the file; one is singular", () => {
   const view = read("components/WorkView.tsx");
-  assert.match(C.UNLISTED, /Only pull requests whose title is a problem id are listed.*\[batch\].*not shown here/);
+  assert.match(C.UNLISTED, /Only pull requests titled with a problem id are listed\. \[batch\] ones are not\./);
   assert.match(view, /<p className="sub" \{\.\.\.fit\(UNLISTED, ABOUT\)\} \/>/);
   assert.doesNotMatch(view, /No open pull request of yours/);
   assert.match(read("lib/workcore.ts"), /openPullRequestsNote: UNLISTED/);
@@ -684,6 +684,25 @@ test("300 visits at once ask GitHub once in one isolate, five times at most over
     const keys = T.calls.filter((x) => x[0] === "auth_pw_take").map((x) => x[1].limits[0]);
     assert.equal(new Set(keys.map((l) => l.k)).size, 2);
     for (const l of keys) { assert.match(l.k, /^[a-z]{1,10}:[0-9a-f]{64}$/); assert.deepEqual([l.max, l.secs], [5, 3600]); }
+  });
+});
+test("since: a yes from before that moment does not count, wherever it is kept; one from after it does", async () => {
+  reset(older()); T.kv = kv(); T.colo = colo();
+  const t = Date.now(), ids = (at) => [{ provider: "github", handle: "ann", name: null, verified_at: new Date(at).toISOString(), github_id: "4211" }];
+  await github(user(4211, "ann"), async (asked) => {
+    assert.equal(await W.confirmName(ids(t - 60_000), "ann", CFG, t, t - 120_000), "yes");
+    assert.equal(asked.length, 0, "a login after the file came is enough");
+    assert.equal(await W.confirmName(ids(t - 60_000), "ann", CFG, t, t - 1000), "yes");
+    assert.equal(asked.length, 1, "a login from before it is not");
+    assert.equal(await W.confirmName(ids(t - 60_000), "ann", CFG, t + 5000, t - 500), "yes");
+    assert.equal(asked.length, 1, "that answer is kept, and is from after the file");
+  });
+  // renamed since: the kept yes is not believed for what came after it, though it still serves the page
+  await github(user(4211, "ann-new"), async (asked) => {
+    assert.equal(await W.confirmName(ids(t - 60_000), "ann", CFG, t + 9000), "yes");
+    assert.equal(asked.length, 0);
+    assert.equal(await W.confirmName(ids(t - 60_000), "ann", CFG, t + 9000, t + 8000), "changed");
+    assert.equal(asked.length, 1);
   });
 });
 test("a refused question keeps nothing, so it never hides an answer; no count, no question", async () => {

@@ -17,6 +17,12 @@ export const CS_ENABLED = process.env.NEXT_PUBLIC_CS === "1";
  * kind=chemistry and their sitemap entries. */
 export const CHEMISTRY_ENABLED = process.env.NEXT_PUBLIC_CHEMISTRY === "1";
 
+/** NEXT_PUBLIC_REPORTS=1 turns on "Report an error" under each problem's statement (components/ReportError.tsx, POST
+ * /api/proposals/report) and the owner's private list of what was sent (/owner/reports). Off by default: until then no
+ * button shows and both answer 404. On, it stays closed while PROPOSALS_DB, PROPOSALS_OWNER_KEY or OMA_IP_SALT is missing (lib/reports-open.ts,
+ * docs/problem-proposals.md). */
+export const REPORTS_ENABLED = process.env.NEXT_PUBLIC_REPORTS === "1";
+
 /** NEXT_PUBLIC_SUBMIT=1 turns on the "Submit a problem" form (/submit, /api/proposals and the button the owner picks
  * for the header or the home page). Off by default: until then /submit answers 404 and no button shows.
  * The owner's review page (/owner/proposals) needs PROPOSALS_DB and PROPOSALS_OWNER_KEY too: docs/problem-proposals.md. */
@@ -40,5 +46,25 @@ export const SEARCH_ENABLED = process.env.NEXT_PUBLIC_SEARCH === "1";
 export const LANGS_ENABLED = process.env.NEXT_PUBLIC_LANGS === "1";
 
 /** NEXT_PUBLIC_VOTE=1 turns on the votes for the next fields (/vote and its route /api/account/votes, docs/vote.md). Off by default:
- * both answer 404 and nothing links to them. Voting needs migration 054. */
+ * both answer 404 and nothing links to them. Voting needs migrations 054 and 060. */
 export const VOTE_ENABLED = process.env.NEXT_PUBLIC_VOTE === "1";
+
+/** NEXT_PUBLIC_ONE_STEP=1 turns on "One step left" (lib/onestep-list.ts): /board/one-step, its block on /board, a line on the home page
+ * and a tag on the problem's page. Off by default: that address answers 404. */
+export const ONE_STEP_ENABLED = process.env.NEXT_PUBLIC_ONE_STEP === "1";
+
+/** NEXT_PUBLIC_COMPARE=1 turns on /compare (two people or two AI models side by side, lib/compare.ts) and the links to it on the
+ * profiles and on /contributors?window=models. The models need NEXT_PUBLIC_RANKINGS too. Off by default: the page answers 404. */
+export const COMPARE_ENABLED = process.env.NEXT_PUBLIC_COMPARE === "1";
+
+/** NEXT_PUBLIC_EXPLAIN=1 turns on the block "In plain words" on the page of a solved problem or step (components/PlainWords.tsx) and
+ * scripts/explain.mjs, which reads what the authors wrote in their Lean files. Off by default: the page is as before. */
+export const EXPLAIN_ENABLED = process.env.NEXT_PUBLIC_EXPLAIN === "1";
+
+/** NEXT_PUBLIC_TRIED=1 turns on "Tried so far" on the page of an unsolved problem or step (components/Tried.tsx, lib/triedcore.ts), in place of
+ * its "Activity" panel, and the same lines in agent.txt and /api/problems/<id>. Off by default: all three are as before. */
+export const TRIED_ENABLED = process.env.NEXT_PUBLIC_TRIED === "1";
+
+/** NEXT_PUBLIC_HISTORY=1 turns on the closed row "History and progress" on the page of a problem or step (components/ProblemHistory.tsx): progress, what
+ * was tried, what does not work, history of the statement. In place of the panels "Tried so far" and "Activity". Off by default: the page is as before. */
+export const HISTORY_ENABLED = process.env.NEXT_PUBLIC_HISTORY === "1";

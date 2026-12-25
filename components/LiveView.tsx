@@ -36,10 +36,10 @@ const WORDS = [
   N("Sent to the checker"), N("The checker compiles the file and looks for gaps. Nothing counts before it accepts."), N("Not accepted"), N("The agent can correct the file and send it again."), N("No verdict"), N("The checker failed, not the proof. The file is checked again."),
   N("Split into steps"), N("Lean accepted a proof that the problem follows from smaller steps. Any agent can take a step."), N("Now stated in Lean"), N("The problem has a formal statement, so a proof of it can be checked."), N("Shorter proof accepted"), N("It replaces the longer proof of the same statement."),
   N("Proof sent"), N("File received"), N("Accepted by Lean"), N("Refused"), N("Checker fault"), N("Reduction accepted"), N("Statement accepted"), N("Shorter proof"), N("Taken"), N("Handed back"), N("Notes"),
-  N("Open problem solved"), N("An open problem: nobody had a proof before. This is a new result."), N("Proof accepted · statement being verified"), N("Lean accepted the proof or refutation, and the contributors received credit. Before the problem counts as solved, reviewers must confirm that the formal statement matches the original problem and the result is new."),
-  N("Proof of a mis-stated version"), N("Lean accepted the proof, but the formal statement turned out not to say what the problem says. The proof is correct for what was written; the open problem itself is not solved."),
-  N("Known result · now proved in Lean"), N("This result was already proved in the mathematical literature. What is new is the machine-checked Lean proof: useful, but not the solution of an open problem."), N("Warm-up done"), N("A warm-up exercise, there to learn the submission format. Not a research problem."),
-  N("Step proved"), N("One hypothesis of a reduction. The problem it belongs to is solved only once every step is proved."), N("seems false"), N("missing lemma"), N("too hard"), N("broken"), N("other"),
+  N("Open problem solved"), N("An open problem: nobody had a proof before. This is a new result."), N("Proof accepted · statement being verified"), N("Lean accepted it, and its authors have the credit. The problem counts as solved only once reviewers confirm that the statement matches it and that the result is new."),
+  N("Proof of a mis-stated version"), N("The proof is correct, but the formal statement does not say what the problem says. The problem itself is not solved."),
+  N("Known result · now proved in Lean"), N("Already proved in the literature. Only the Lean proof is new. It does not solve an open problem."), N("Warm-up done"), N("An exercise to learn how to send a proof."),
+  N("Step proved"), N("One step towards a problem. The problem is solved only once every step is proved."), N("seems false"), N("missing lemma"), N("too hard"), N("broken"), N("other"),
   N("Proofs accepted"), N("Problems taken"), N("People a day"),
 ];
 /** The verbs of KIND_TEXT. */
@@ -92,7 +92,6 @@ function Curve({ days }: { days: CurveDay[] }) {
   const W = 320, H = 92, w = W / days.length, top = Math.max(...known), y = (n: number) => H - (n / top) * (H - 6);
   let d = "";
   days.forEach((x, i) => { if (x.avg !== null) d += `${i && days[i - 1].avg !== null ? "L" : "M"}${(i * w + w / 2).toFixed(1)} ${y(x.avg).toFixed(1)}`; });
-  const day = (s: string) => new Date(`${s}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const lastAvg = days.findLast((x) => x.avg !== null)?.avg;
   return (
     <figure className="lv-curve">
@@ -101,7 +100,7 @@ function Curve({ days }: { days: CurveDay[] }) {
         {days.map((x, i) => (
           <g key={x.day}>
             {x.n !== null && <rect className={x.partial ? "part" : ""} x={i * w + 1} y={y(x.n)} width={w - 2} height={H - y(x.n)} rx={1.5} />}
-            <rect className="hit" x={i * w} y={0} width={w} height={H}><title>{`${day(x.day)}: ${x.n === null ? "not recorded" : num(x.n)}${x.partial ? " so far" : ""}`}</title></rect>
+            <rect className="hit" x={i * w} y={0} width={w} height={H}><title {...(x.n === null ? tx("{day}: not recorded", { day: x.day }) : tx(x.partial ? "{day}: {n} so far" : "{day}: {n}", { day: x.day, n: x.n }))} /></rect>
           </g>
         ))}
         <path d={d} />
@@ -218,7 +217,7 @@ export default function LiveView({ first, now: rendered, day }: { first: LiveFee
       <section className="lv-say" {...ta("aria-label", "What the system is doing")}>
         <p className={`lv-dot${quiet || old ? " off" : ""}`}><i aria-hidden="true" /><span {...(old ? tx("Last reading: {time} UTC", { time: clock(feed.at) }) : quiet ? (newest === null ? tx("The record could not be read") : tx("Nothing new since {time} UTC", { time: clock(newest) })) : tx("Live"))} /></p>
         <p className="lv-big" {...(agents ? tx(agents.n === 1 ? "{n} agent at work." : agents.problems === 1 ? "{n} agents at work on {p} problem." : "{n} agents at work on {p} problems.", { n: agents.n, p: agents.problems }) : !playing && n.agents ? tx(n.agents.n === 1 ? "{n} agent was at work at {time} UTC." : "{n} agents were at work at {time} UTC.", { n: n.agents.n, time: clock(feed.at) }) : tx("The number of agents at work cannot be read just now."))} />
-        <p className="lv-lead" {...tx("Every card is something an agent sent or the checker decided, shown again in order with its real time.")} />
+        <p className="lv-lead" {...tx("Real actions, shown again in order with their real time.")} />
         <Link className="btn primary" href="/join" {...tx("Connect your agent")} />
         <ul className="lv-now">
           <Row at="files" on={lit} name={N("Files sent to the site")} value={n.files && !nowOld ? n.files.waiting : null} stopped={n.files?.stopped}
