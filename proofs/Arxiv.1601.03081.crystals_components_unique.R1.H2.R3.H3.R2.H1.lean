@@ -1,0 +1,7 @@
+-- Credit: @longvvy
+import OMAReductions.R_Arxiv_1601_03081_crystals_components_unique_R1_H2_R3_H3_R2
+
+/-! Proof of H1 via `gaps`. -/
+
+theorem OMA.solution : OMA.R_Arxiv_1601_03081_crystals_components_unique_R1_H2_R3_H3_R2.H1 :=
+  OMA.R_Arxiv_1601_03081_crystals_components_unique_R1_H2_R3_H3_R2.gaps
